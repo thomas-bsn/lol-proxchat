@@ -146,7 +146,6 @@ namespace LoLProximityChat.WPF.ViewModels
 
                 await _signalR.JoinGameAsync(_currentGameId, _localPlayerName, _config.MyDiscordUsername);
 
-                // 🔥 Load ONNX model ici
                 _tracker.LoadModel(
                     System.IO.Path.Combine(AppContext.BaseDirectory, "Core", "Models", "champion_classifier.onnx"),
                     System.IO.Path.Combine(AppContext.BaseDirectory, "Core", "Models", "champion_labels.json"),
@@ -155,7 +154,6 @@ namespace LoLProximityChat.WPF.ViewModels
                 );
             }
 
-            // 🔥 NOUVELLE LOGIQUE (REMPLACE TOUT)
             var pos = _tracker.Tick();
             _lastPos = pos;
 

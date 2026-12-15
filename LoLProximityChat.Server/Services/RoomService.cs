@@ -6,7 +6,7 @@
         private readonly Dictionary<string, string> _connectionToPlayer   = new();
         private readonly Dictionary<string, string> _playerToConnection   = new();
         private readonly Dictionary<string, string> _connectionToGame     = new();
-        private readonly Dictionary<string, string> _playerToDiscord      = new(); // NOUVEAU
+        private readonly Dictionary<string, string> _playerToDiscord      = new();
         private readonly object _lock = new();
 
         public void AddPlayer(string connectionId, string playerName, string gameId, string discordUsername)
@@ -18,7 +18,7 @@
                 _connectionToPlayer[connectionId]  = playerName;
                 _playerToConnection[playerName]    = connectionId;
                 _connectionToGame[connectionId]    = gameId;
-                _playerToDiscord[playerName]       = discordUsername; // NOUVEAU
+                _playerToDiscord[playerName]       = discordUsername;
                 _rooms[gameId][playerName]         = null; // pas de position tant que le client n'en a pas envoyé
             }
         }
@@ -31,7 +31,7 @@
                 _connectionToPlayer.Remove(connectionId);
                 _playerToConnection.Remove(playerName);
                 _connectionToGame.Remove(connectionId);
-                _playerToDiscord.Remove(playerName); // NOUVEAU
+                _playerToDiscord.Remove(playerName);
 
                 foreach (var room in _rooms.Values)
                     room.Remove(playerName);
@@ -59,7 +59,7 @@
             }
         }
 
-        // NOUVEAU — retourne le mapping LoL → Discord pour tous les joueurs de la room
+        // retourne le mapping LoL → Discord pour tous les joueurs de la room
         public Dictionary<string, string> GetDiscordMapping(string gameId)
         {
             lock (_lock)

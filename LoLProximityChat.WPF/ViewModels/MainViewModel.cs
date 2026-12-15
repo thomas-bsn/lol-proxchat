@@ -14,7 +14,7 @@ namespace LoLProximityChat.WPF.ViewModels
         public PlayerListViewModel  PlayerList { get; } = new();
         public GameSessionViewModel Session    { get; private set; } = null!;
 
-        // NOUVEAU — exposé pour AudioWindow
+        // exposé pour AudioWindow
         public string LocalPlayerName => Session?.LocalPlayerName ?? "";
 
         public float MasterVolume

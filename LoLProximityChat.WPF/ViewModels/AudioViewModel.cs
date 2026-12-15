@@ -2,7 +2,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using LoLProximityChat.Core.Models;
-using NAudio.Wave;
 
 namespace LoLProximityChat.WPF.ViewModels
 {
@@ -51,26 +50,6 @@ namespace LoLProximityChat.WPF.ViewModels
     {
         public ObservableCollection<PlayerAudioEntry> Players { get; } = [];
 
-        public int SelectedInputIndex  => InputDevices.IndexOf(SelectedInput);
-        public int SelectedOutputIndex => OutputDevices.IndexOf(SelectedOutput);
-
-        public ObservableCollection<string> InputDevices  { get; } = [];
-        public ObservableCollection<string> OutputDevices { get; } = [];
-
-        private string _selectedInput = "";
-        public string SelectedInput
-        {
-            get => _selectedInput;
-            set { _selectedInput = value; OnPropertyChanged(); }
-        }
-
-        private string _selectedOutput = "";
-        public string SelectedOutput
-        {
-            get => _selectedOutput;
-            set { _selectedOutput = value; OnPropertyChanged(); }
-        }
-
         // ── Mon pseudo Discord ────────────────────────────────────────────────
         private string _myDiscordName = "";
         public string MyDiscordName
@@ -89,16 +68,6 @@ namespace LoLProximityChat.WPF.ViewModels
         public int MasterVolumePercent => (int)(_masterVolume * 100);
         public event Action<float>? MasterVolumeChanged;
 
-        // ── Volume micro ──────────────────────────────────────────────────────
-        private float _micVolume = 1f;
-        public float MicVolume
-        {
-            get => _micVolume;
-            set { _micVolume = value; OnPropertyChanged(); OnPropertyChanged(nameof(MicVolumePercent)); MicVolumeChanged?.Invoke(value); }
-        }
-        public int MicVolumePercent => (int)(_micVolume * 100);
-        public event Action<float>? MicVolumeChanged;
-
         // ── Mute micro ────────────────────────────────────────────────────────
         private bool _isMicMuted;
         public bool IsMicMuted
@@ -107,13 +76,8 @@ namespace LoLProximityChat.WPF.ViewModels
             set { _isMicMuted = value; OnPropertyChanged(); OnPropertyChanged(nameof(MicMuteIcon)); }
         }
         public string MicMuteIcon => _isMicMuted ? "🔇" : "🎙";
-        public event Action<bool>? MuteMicRequested;
 
-        public void ToggleMicMute()
-        {
-            IsMicMuted = !IsMicMuted;
-            MuteMicRequested?.Invoke(IsMicMuted);
-        }
+        public void ToggleMicMute() => IsMicMuted = !IsMicMuted;
 
         // ── Serveur ───────────────────────────────────────────────────────────
         private string _serverUrl = AppConfig.Load().ServerUrl;
@@ -158,22 +122,7 @@ namespace LoLProximityChat.WPF.ViewModels
         // ── Init ──────────────────────────────────────────────────────────────
         public AudioViewModel()
         {
-            LoadDevices();
             LoadMyDiscord();
-        }
-
-        private void LoadDevices()
-        {
-            InputDevices.Clear();
-            for (int i = 0; i < WaveInEvent.DeviceCount; i++)
-                InputDevices.Add(WaveInEvent.GetCapabilities(i).ProductName);
-
-            OutputDevices.Clear();
-            for (int i = 0; i < WaveOut.DeviceCount; i++)
-                OutputDevices.Add(WaveOut.GetCapabilities(i).ProductName);
-
-            if (InputDevices.Count > 0)  SelectedInput  = InputDevices[0];
-            if (OutputDevices.Count > 0) SelectedOutput = OutputDevices[0];
         }
 
         public void UpdateVolumes(Dictionary<string, float> volumes)
@@ -198,12 +147,6 @@ namespace LoLProximityChat.WPF.ViewModels
         {
             var entry = Players.FirstOrDefault(p => p.Name == name);
             if (entry != null) Players.Remove(entry);
-        }
-
-        public void UpdateFog(string name, bool inFog)
-        {
-            var entry = Players.FirstOrDefault(p => p.Name == name);
-            if (entry != null) entry.IsInFog = inFog;
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;

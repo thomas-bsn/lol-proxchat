@@ -155,35 +155,6 @@
                 </StackPanel>
             </Border>
 
-            <!-- Microphone -->
-            <Border Background="#16213e" CornerRadius="8" Padding="12" Margin="0,0,0,12">
-                <StackPanel>
-                    <TextBlock Text="Microphone" FontSize="13" FontWeight="SemiBold"
-                               Foreground="#c89b3c" Margin="0,0,0,8"/>
-                    <TextBlock Text="Device" FontSize="11" Foreground="#888"/>
-                    <ComboBox ItemsSource="{Binding InputDevices}"
-                              SelectedItem="{Binding SelectedInput}"/>
-                    <TextBlock FontSize="11" Foreground="#888">
-                        <Run Text="Volume — "/>
-                        <Run Text="{Binding MicVolumePercent, Mode=OneWay}"/>
-                        <Run Text="%"/>
-                    </TextBlock>
-                    <Slider Minimum="0" Maximum="1" Value="{Binding MicVolume}"
-                            TickFrequency="0.05" IsSnapToTickEnabled="True"/>
-                </StackPanel>
-            </Border>
-
-            <!-- Sortie -->
-            <Border Background="#16213e" CornerRadius="8" Padding="12" Margin="0,0,0,12">
-                <StackPanel>
-                    <TextBlock Text="Sortie audio" FontSize="13" FontWeight="SemiBold"
-                               Foreground="#c89b3c" Margin="0,0,0,8"/>
-                    <TextBlock Text="Device" FontSize="11" Foreground="#888"/>
-                    <ComboBox ItemsSource="{Binding OutputDevices}"
-                              SelectedItem="{Binding SelectedOutput}"/>
-                </StackPanel>
-            </Border>
-
             <!-- Joueurs -->
             <TextBlock Text="Joueurs" FontSize="13" FontWeight="SemiBold"
                        Foreground="#c89b3c" Margin="0,0,0,8"/>

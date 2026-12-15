@@ -82,7 +82,7 @@ namespace LoLProximityChat.Core.Services
             foreach (var p in players)
                 p.IsLocalPlayer = p.SummonerName == localName;
 
-            // NOUVEAU — récupère le temps de jeu
+            // récupère le temps de jeu
             var statsJson = await _http.GetStringAsync("/liveclientdata/gamestats");
             var stats     = JsonSerializer.Deserialize<GameStats>(statsJson);
 
@@ -91,7 +91,7 @@ namespace LoLProximityChat.Core.Services
                 IsInGame        = true,
                 LocalPlayerName = localName,
                 Players         = players,
-                GameTime        = stats?.GameTime ?? 0f  // NOUVEAU
+                GameTime        = stats?.GameTime ?? 0f
             };
         }
 
