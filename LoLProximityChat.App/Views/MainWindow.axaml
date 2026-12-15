@@ -209,19 +209,19 @@
 
                         <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto">
                             <TextBlock Text="Discord" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                            <Grid Grid.Column="1" ColumnDefinitions="*,Auto,Auto" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel">
-                                <TextBox Text="{Binding DiscordUsername}" PlaceholderText="Your Discord username"/>
-                                <Button Grid.Column="1" Content="Save" Margin="8,0,0,0" Command="{Binding SaveDiscordCommand}"/>
-                                <Button Grid.Column="2" Content="Unlink" Margin="8,0,0,0" Command="{Binding UnlinkCommand}"
-                                        IsVisible="{Binding IsLinked}"/>
+                            <Grid Grid.Column="1" ColumnDefinitions="*,Auto">
+                                <TextBlock Classes="secondary" Text="{Binding DiscordAccountText}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"/>
+                                <Button Grid.Column="1" Content="Unlink" Margin="8,0,0,0" Command="{Binding UnlinkDiscordCommand}"
+                                        IsVisible="{Binding IsDiscordLinked}"/>
                             </Grid>
                         </Grid>
 
                         <!-- Restore volumes comes with #19 -->
 
-                        <Grid ColumnDefinitions="140,*,Auto">
+                        <Grid ColumnDefinitions="140,*,Auto" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel">
                             <TextBlock Text="Minimap" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="1" Classes="secondary" Text="Capture area over League's minimap" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding MinimapStatus}" VerticalAlignment="Center"/>
                             <Button Grid.Column="2" Content="Recalibrate" Click="OnRecalibrate"/>
                         </Grid>
 

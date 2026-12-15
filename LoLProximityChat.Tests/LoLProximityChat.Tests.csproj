@@ -29,6 +29,7 @@
     <Compile Include="..\LoLProximityChat.Core\Services\ChampionLabels.cs" Link="Linked\ChampionLabels.cs" />
     <Compile Include="..\LoLProximityChat.Core\Services\TestMode.cs" Link="Linked\TestMode.cs" />
     <Compile Include="..\LoLProximityChat.Core\Services\ScreenRules.cs" Link="Linked\ScreenRules.cs" />
+    <Compile Include="..\LoLProximityChat.Core\Services\MinimapLayout.cs" Link="Linked\MinimapLayout.cs" />
     <Compile Include="..\LoLProximityChat.Core\Audio\DiscordRpcService.cs" Link="Linked\DiscordRpcService.cs" />
     <Compile Include="..\LoLProximityChat.FakePlayer\FakePlayerArgs.cs" Link="Linked\FakePlayerArgs.cs" />
   </ItemGroup>

@@ -16,8 +16,12 @@ namespace LoLProximityChat.App.ViewModels
 
         private Dictionary<string, string> _discordMapping = new();
 
-        // Read on use: Settings can link a Discord account while the app runs
-        public static string MyDiscordUsername => AppConfig.Load().MyDiscordUsername;
+        // "" until Discord has authenticated the linked account
+        public string MyDiscordUsername => _discord.CurrentUser?.Username ?? "";
+
+        public bool DiscordLinked => _discord.AccessToken != null;
+        public DiscordUser? DiscordUser => _discord.CurrentUser;
+        public event Action? DiscordLinkChanged;
 
         private string _currentGameId = "";
         private bool _inLobbyRoom;  // room joined from the custom lobby, before the game loads
@@ -60,7 +64,15 @@ namespace LoLProximityChat.App.ViewModels
         public GameSessionViewModel(SignalRClient signalR)
         {
             _signalR = signalR;
-            _discord = new DiscordRpcService(_config.DiscordClientId, _config.ServerUrl);
+            _discord = new DiscordRpcService(_config.DiscordClientId, _config.ServerUrl,
+                _config.DiscordAccessToken == "" ? null : _config.DiscordAccessToken);
+            _discord.OnLinkChanged += () =>
+            {
+                var config = AppConfig.Load();
+                config.DiscordAccessToken = _discord.AccessToken ?? "";
+                config.Save();
+                Dispatcher.UIThread.Post(() => DiscordLinkChanged?.Invoke());
+            };
 
             _tracker = new MinimapTracker(
                 _config.MinimapX,
@@ -132,6 +144,14 @@ namespace LoLProximityChat.App.ViewModels
             ConnectionChecked = true;
         }
 
+        public Task LinkDiscordAsync() => _discord.LinkAsync();
+
+        public async Task UnlinkDiscordAsync()
+        {
+            await ResetDiscordVolumesAsync(); // no volume left lowered once we lose control
+            _discord.Unlink();
+        }
+
         private CancellationTokenSource? _testCts;
         private Task _testRun = Task.CompletedTask;
         public bool IsTestMode => _testCts != null;
@@ -173,6 +193,11 @@ namespace LoLProximityChat.App.ViewModels
             if (gameId != null && !_modelLoaded)
             {
                 _modelLoaded = true;
+
+                // League's window and settings are only known once the game runs
+                var (x, y, size) = AppConfig.Load().MinimapRegion();
+                _tracker.SetRegion(x, y, size);
+
                 _tracker.LoadModel(
                     System.IO.Path.Combine(AppContext.BaseDirectory, "Core", "Models", "champion_classifier.onnx"),
                     System.IO.Path.Combine(AppContext.BaseDirectory, "Core", "Models", "champion_labels.json"),

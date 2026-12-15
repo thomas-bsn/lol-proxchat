@@ -18,9 +18,7 @@ namespace LoLProximityChat.App.ViewModels
 
         public CalibrationViewModel()
         {
-            MinimapX    = _config.MinimapX;
-            MinimapY    = _config.MinimapY;
-            MinimapSize = _config.MinimapSize;
+            (MinimapX, MinimapY, MinimapSize) = _config.MinimapRegion();
         }
 
         [RelayCommand]
@@ -29,18 +27,18 @@ namespace LoLProximityChat.App.ViewModels
             _config.MinimapX    = MinimapX;
             _config.MinimapY    = MinimapY;
             _config.MinimapSize = MinimapSize;
+            _config.MinimapManual = true;
             _config.Save();
-            StatusText = "Saved. Restart Rift Voice to apply it.";
+            StatusText = "Saved. Applies from the next game.";
         }
 
         [RelayCommand]
         private void Reset()
         {
-            var def     = AppConfig.Default();
-            MinimapX    = def.MinimapX;
-            MinimapY    = def.MinimapY;
-            MinimapSize = def.MinimapSize;
-            StatusText  = "Reset to default";
+            _config.MinimapManual = false;
+            _config.Save();
+            (MinimapX, MinimapY, MinimapSize) = _config.MinimapRegion();
+            StatusText = "Back to League's minimap settings";
         }
     }
 }
