@@ -21,6 +21,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\LoLProximityChat.Core\Models\PlayerInfo.cs" Link="Linked\PlayerInfo.cs" />
+    <Compile Include="..\LoLProximityChat.Core\Services\GameRoom.cs" Link="Linked\GameRoom.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\LoLProximityChat.Server\LoLProximityChat.Server.csproj" />
   </ItemGroup>
 
