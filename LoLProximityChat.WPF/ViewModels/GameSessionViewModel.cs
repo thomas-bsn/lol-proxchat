@@ -20,6 +20,7 @@ namespace LoLProximityChat.WPF.ViewModels
         private string _currentGameId = "";
         private string _localPlayerName = "";
         public string LocalPlayerName => _localPlayerName;
+        public string CurrentGameId => _currentGameId;
         private bool _isConnected = false;
 
         public GameSessionViewModel(SignalRClient signalR, AudioViewModel audioVm)
@@ -94,10 +95,12 @@ namespace LoLProximityChat.WPF.ViewModels
                 await Task.Delay(500);
             }
 
-            if (_currentGameId == "" && state.Players.Count >= 2 && state.LocalPlayerName != "")
+            var gameId = _currentGameId == "" ? GameRoom.TryGetGameId(state.Players, state.LocalPlayerName) : null;
+            if (gameId != null)
             {
                 _localPlayerName = state.LocalPlayerName;
-                _currentGameId = GenerateGameId(state.Players);
+                _currentGameId = gameId;
+                Console.WriteLine($"[JOIN] room {gameId}");
 
                 await _signalR.JoinGameAsync(_currentGameId, _localPlayerName, _config.MyDiscordUsername);
 
@@ -122,15 +125,6 @@ namespace LoLProximityChat.WPF.ViewModels
                     pos.Value.y
                 );
             }
-        }
-
-        private static string GenerateGameId(List<PlayerInfo> players)
-        {
-            var names = players.Select(p => p.SummonerName).OrderBy(n => n);
-            var key = string.Join("_", names);
-            var bytes = System.Security.Cryptography.SHA256.HashData(
-                System.Text.Encoding.UTF8.GetBytes(key));
-            return Convert.ToHexString(bytes)[..8];
         }
 
         public async Task ReconnectAsync()

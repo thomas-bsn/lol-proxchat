@@ -99,6 +99,8 @@ namespace LoLProximityChat.WPF.ViewModels
         {
             if (!state.IsInGame) return;
             await Session.OnStateAsync(state);
+            if (Session.CurrentGameId != "")
+                StatusText = $"Game en cours · room {Session.CurrentGameId}";
             PlayerList.Update(state);
         }
 
