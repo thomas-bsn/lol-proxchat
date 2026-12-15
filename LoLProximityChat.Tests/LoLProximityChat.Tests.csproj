@@ -24,6 +24,9 @@
   <ItemGroup>
     <Compile Include="..\LoLProximityChat.Core\Services\SignalRClient.cs" Link="Linked\SignalRClient.cs" />
     <Compile Include="..\LoLProximityChat.Core\Models\PlayerInfo.cs" Link="Linked\PlayerInfo.cs" />
+    <Compile Include="..\LoLProximityChat.Core\Models\GameState.cs" Link="Linked\GameState.cs" />
+    <Compile Include="..\LoLProximityChat.Core\Services\LiveApiPoller.cs" Link="Linked\LiveApiPoller.cs" />
+    <Compile Include="..\LoLProximityChat.Core\Services\TrackerLoop.cs" Link="Linked\TrackerLoop.cs" />
     <Compile Include="..\LoLProximityChat.Core\Services\GameRoom.cs" Link="Linked\GameRoom.cs" />
     <Compile Include="..\LoLProximityChat.Core\Services\LcuLobby.cs" Link="Linked\LcuLobby.cs" />
     <Compile Include="..\LoLProximityChat.Core\Services\ChampionLabels.cs" Link="Linked\ChampionLabels.cs" />

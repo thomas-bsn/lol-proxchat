@@ -105,11 +105,11 @@ namespace LoLProximityChat.App.ViewModels
             Session.DiscordLinkChanged += Refresh;
 
             _poller.OnGameStarted  += () => Dispatcher.UIThread.Post(() => { _lolInGame = true; Refresh(); });
-            _poller.OnGameEnded    += () => Dispatcher.UIThread.Post(OnGameEnded);
-            _poller.OnStateChanged += s  => Dispatcher.UIThread.Post(() => OnStateChanged(s));
+            _poller.OnGameEnded    += () => Dispatcher.UIThread.Post(() => OnGameEndedAsync().LogErrors("Game end"));
+            _poller.OnStateChanged += s  => Dispatcher.UIThread.Post(() => OnStateChangedAsync(s).LogErrors("Game state"));
             _poller.Start();
 
-            _lobbyPoller.OnLobbyChanged += l => Dispatcher.UIThread.Post(() => OnLobbyChanged(l));
+            _lobbyPoller.OnLobbyChanged += l => Dispatcher.UIThread.Post(() => OnLobbyChangedAsync(l).LogErrors("Lobby"));
             _lobbyPoller.Start();
 
             _refreshTimer.Tick += (_, _) => Refresh();
@@ -200,7 +200,7 @@ namespace LoLProximityChat.App.ViewModels
         }
 
         // ── Game events ───────────────────────────────────────────────────────
-        private async void OnGameEnded()
+        private async Task OnGameEndedAsync()
         {
             _lolInGame = false;
             Allies  = [];
@@ -209,10 +209,10 @@ namespace LoLProximityChat.App.ViewModels
             Refresh();
         }
 
-        // async void called on every tick: skip the tick if the previous one isn't done
+        // Called on every poll: skip it if the previous one isn't done
         private bool _handlingState;
 
-        private async void OnStateChanged(GameState state)
+        private async Task OnStateChangedAsync(GameState state)
         {
             if (!state.IsInGame || _handlingState) return;
             _handlingState = true;
@@ -230,7 +230,7 @@ namespace LoLProximityChat.App.ViewModels
             finally { _handlingState = false; }
         }
 
-        private async void OnLobbyChanged(LobbyState? lobby)
+        private async Task OnLobbyChangedAsync(LobbyState? lobby)
         {
             if (_lolInGame || _handlingState) return;
             _handlingState = true;

@@ -13,6 +13,7 @@ namespace LoLProximityChat.App.ViewModels
         private readonly AppConfig _config = AppConfig.Load();
         private readonly DiscordRpcService _discord;
         private readonly MinimapTracker _tracker;
+        private readonly TrackerLoop _trackerLoop;
 
         private Dictionary<string, string> _discordMapping = new();
 
@@ -79,26 +80,13 @@ namespace LoLProximityChat.App.ViewModels
                 _config.MinimapY,
                 _config.MinimapSize
             );
+            _trackerLoop = new TrackerLoop(_tracker.Tick, SendPositionAsync);
 
             _discord.OnVoiceMembersChanged += members => InVoiceChannel = members.Count > 0;
 
             _signalR.OnDiscordMapping += mapping => _discordMapping = mapping;
 
-            _signalR.OnVolumesUpdated += async volumes =>
-            {
-                _lastVolumes = volumes;
-                if (!_proximityEnabled) return;
-                foreach (var (lolName, volume) in volumes)
-                {
-                    if (!_discordMapping.TryGetValue(lolName, out var discordUsername))
-                        continue;
-
-                    if (_discord.FindVoiceUserId(discordUsername) is not { } userId)
-                        continue;
-
-                    await _discord.SetUserVolumeAsync(userId, volume);
-                }
-            };
+            _signalR.OnVolumesUpdated += volumes => ApplyVolumesAsync(volumes).LogErrors("Volumes");
 
             _signalR.OnPlayerJoined += (playerName, _) => Dispatcher.UIThread.Post(() => AddRoomPlayer(playerName));
 
@@ -117,13 +105,35 @@ namespace LoLProximityChat.App.ViewModels
 
             _signalR.OnConnectionChanged += connected => ServerConnected = connected;
 
-            _signalR.OnReconnected += async () =>
+            _signalR.OnReconnected += () =>
             {
                 if (_currentGameId != "" && _localPlayerName != "")
-                {
-                    await _signalR.JoinGameAsync(_currentGameId, _localPlayerName, MyDiscordUsername);
-                }
+                    _signalR.JoinGameAsync(_currentGameId, _localPlayerName, MyDiscordUsername).LogErrors("Rejoin");
             };
+        }
+
+        private async Task ApplyVolumesAsync(Dictionary<string, float> volumes)
+        {
+            _lastVolumes = volumes;
+            if (!_proximityEnabled) return;
+            foreach (var (lolName, volume) in volumes)
+            {
+                if (!_discordMapping.TryGetValue(lolName, out var discordUsername))
+                    continue;
+
+                if (_discord.FindVoiceUserId(discordUsername) is not { } userId)
+                    continue;
+
+                await _discord.SetUserVolumeAsync(userId, volume);
+            }
+        }
+
+        // Tracker loop thread
+        private async Task SendPositionAsync(float x, float y)
+        {
+            _lastPos = (x, y);
+            if (_currentGameId != "")
+                await _signalR.UpdatePositionAsync(x, y);
         }
 
         private void AddRoomPlayer(string name)
@@ -204,15 +214,7 @@ namespace LoLProximityChat.App.ViewModels
                     state.LocalPlayer?.ChampionName ?? "",
                     state.LocalPlayer?.RawChampionName ?? ""
                 );
-            }
-
-            var pos = _tracker.Tick();
-            _lastPos = pos;
-
-            if (pos.HasValue && _currentGameId != "")
-            {
-                Console.WriteLine($"[TRACK] X={pos.Value.x:F0} Y={pos.Value.y:F0}");
-                await _signalR.UpdatePositionAsync(pos.Value.x, pos.Value.y);
+                _trackerLoop.Start();
             }
         }
 
@@ -280,6 +282,7 @@ namespace LoLProximityChat.App.ViewModels
             _inLobbyRoom = false;
             _modelLoaded = false;
             _localPlayerName = "";
+            await _trackerLoop.StopAsync();
             _tracker.Reset();
             await EnsureConnectedAsync();
         }
@@ -292,6 +295,7 @@ namespace LoLProximityChat.App.ViewModels
 
         public async Task OnGameEndedAsync()
         {
+            await _trackerLoop.StopAsync(); // no position sent after leaving, and no tick racing the reset
             await ResetDiscordVolumesAsync();
 
             if (_currentGameId != "")
@@ -308,6 +312,7 @@ namespace LoLProximityChat.App.ViewModels
 
         public async ValueTask DisposeAsync()
         {
+            await _trackerLoop.StopAsync();
             _tracker.Dispose();
             _discord.Dispose();
             await _signalR.DisposeAsync();

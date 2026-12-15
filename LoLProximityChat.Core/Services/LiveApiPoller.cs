@@ -6,7 +6,8 @@ namespace LoLProximityChat.Core.Services
     public class LiveApiPoller : IDisposable
     {
         private const string BaseUrl      = "https://127.0.0.1:2999";
-        private const int    PollIntervalMs = 1000;
+        // A lag or loading screen makes single requests time out: only this many failures in a row end the game.
+        public const int FailuresBeforeGameEnd = 5;
 
         private static readonly HttpClient _http = new(new HttpClientHandler
         {
@@ -17,12 +18,21 @@ namespace LoLProximityChat.Core.Services
             BaseAddress = new Uri(BaseUrl)
         };
 
+        private readonly Func<Task<GameState>> _fetch;
+        private readonly int _pollIntervalMs;
         private CancellationTokenSource? _cts;
         private bool _wasInGame;
+        private int _failures;
 
         public event Action<GameState>? OnStateChanged;
         public event Action?            OnGameStarted;
         public event Action?            OnGameEnded;
+
+        public LiveApiPoller(Func<Task<GameState>>? fetch = null, int pollIntervalMs = 1000)
+        {
+            _fetch = fetch ?? FetchStateAsync;
+            _pollIntervalMs = pollIntervalMs;
+        }
 
         public void Start()
         {
@@ -38,13 +48,14 @@ namespace LoLProximityChat.Core.Services
             {
                 try
                 {
-                    var state = await FetchStateAsync();
+                    var state = await _fetch();
+                    _failures = 0;
                     HandleTransition(state);
                     OnStateChanged?.Invoke(state);
                 }
                 catch
                 {
-                    if (_wasInGame)
+                    if (_wasInGame && ++_failures >= FailuresBeforeGameEnd)
                     {
                         _wasInGame = false;
                         OnGameEnded?.Invoke();
@@ -52,7 +63,7 @@ namespace LoLProximityChat.Core.Services
                     }
                 }
 
-                await Task.Delay(PollIntervalMs, ct).ConfigureAwait(false);
+                await Task.Delay(_pollIntervalMs, ct).ConfigureAwait(false);
             }
         }
 
