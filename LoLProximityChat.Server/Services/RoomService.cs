@@ -96,12 +96,14 @@
         {
             Dictionary<string, (float x, float y)> positions;
             Dictionary<string, string> connections;
+            List<string> unpositioned;
 
             lock (_lock)
             {
                 if (!_rooms.TryGetValue(gameId, out var room)) return new();
-                // un joueur sans position reçue n'entend ni n'est entendu
-                positions   = room.Where(p => p.Value.HasValue).ToDictionary(p => p.Key, p => p.Value!.Value);
+                // un joueur sans position reçue n'est pas auditeur, et les autres l'entendent à 0
+                positions    = room.Where(p => p.Value.HasValue).ToDictionary(p => p.Key, p => p.Value!.Value);
+                unpositioned = room.Where(p => !p.Value.HasValue).Select(p => p.Key).ToList();
                 connections = new(_playerToConnection);
             }
 
@@ -127,6 +129,8 @@
                     Console.WriteLine($"[VOLUMES] {listener.Key} entend {speaker.Key} : distance={dist:F0} → volume={vol:F3}");
                     volumes[speaker.Key] = vol;
                 }
+                foreach (var speaker in unpositioned)
+                    volumes[speaker] = 0f;
 
                 result[listener.Key] = (connId, volumes);
             }
@@ -147,4 +151,4 @@
             return MathF.Pow(volume, 2);
         }
     }
-}
+}
