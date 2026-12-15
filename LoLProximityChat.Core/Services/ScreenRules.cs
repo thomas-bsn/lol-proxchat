@@ -12,6 +12,8 @@ namespace LoLProximityChat.Core.Services
         bool InGame,
         bool TestMode);
 
+    public record VoiceMember(string Name, bool HasRiftVoice);
+
     // Which main-window screen to show. Priority: first launch > problem > in game > test mode > waiting.
     public static class ScreenRules
     {
@@ -27,6 +29,14 @@ namespace LoLProximityChat.Core.Services
             if (s.InGame) return (AppScreen.InGame, AppProblem.None);
             if (s.TestMode) return (AppScreen.TestMode, AppProblem.None);
             return (AppScreen.Waiting, AppProblem.None);
+        }
+
+        // Discord usernames are case-insensitive. Members of our room (lobby or game) have the app.
+        public static List<VoiceMember> VoiceRoster(
+            IEnumerable<string> voiceMembers, IEnumerable<string> roomDiscordNames, string myDiscordName)
+        {
+            var withApp = new HashSet<string>(roomDiscordNames, StringComparer.OrdinalIgnoreCase) { myDiscordName };
+            return voiceMembers.Select(m => new VoiceMember(m, withApp.Contains(m))).ToList();
         }
     }
 }

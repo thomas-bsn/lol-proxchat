@@ -17,13 +17,15 @@ namespace LoLProximityChat.App.ViewModels
         private Dictionary<string, string> _discordMapping = new();
 
         // "" until Discord has authenticated the linked account
-        private string MyDiscordUsername => _discord.CurrentUser?.Username ?? "";
+        public string MyDiscordUsername => _discord.CurrentUser?.Username ?? "";
 
         public bool DiscordLinked => _discord.AccessToken != null;
         public DiscordUser? DiscordUser => _discord.CurrentUser;
         public event Action? DiscordLinkChanged;
 
         private string _currentGameId = "";
+        private bool _inLobbyRoom;  // room joined from the custom lobby, before the game loads
+        private bool _modelLoaded;
         private string _localPlayerName = "";
         public string LocalPlayerName => _localPlayerName;
         public string CurrentGameId => _currentGameId;
@@ -40,6 +42,8 @@ namespace LoLProximityChat.App.ViewModels
         public string DiscordStatus => _discord.Status;
         public bool? InVoiceChannel { get; private set; }
         public IReadOnlyCollection<string> VoiceMemberNames => _discord.VoiceMembers.Keys;
+        // Discord usernames of the players in our room: they have Rift Voice
+        public IEnumerable<string> RoomDiscordNames => _discordMapping.Values;
 
         // The Discord account of a LoL player, if they are in our voice channel
         public DiscordUser? FindVoiceUser(string lolName)
@@ -49,7 +53,7 @@ namespace LoLProximityChat.App.ViewModels
             return discordName == "" ? null : _discord.FindVoiceUser(discordName);
         }
 
-        // Proximity off: volumes go back to 100 % and server updates are ignored
+        // Proximity off: volumes go back to normal and server updates are ignored
         private bool _proximityEnabled = true;
         public bool ProximityEnabled
         {
@@ -112,7 +116,12 @@ namespace LoLProximityChat.App.ViewModels
                     AddRoomPlayer(name);
             });
 
-            _signalR.OnPlayerLeft += playerName => Dispatcher.UIThread.Post(() => RoomPlayers.Remove(playerName));
+            _signalR.OnPlayerLeft += playerName =>
+            {
+                // the server only resends the mapping on join; copy so readers never see a dictionary being changed
+                _discordMapping = _discordMapping.Where(kv => kv.Key != playerName).ToDictionary(kv => kv.Key, kv => kv.Value);
+                Dispatcher.UIThread.Post(() => RoomPlayers.Remove(playerName));
+            };
 
             _signalR.OnConnectionChanged += connected => ServerConnected = connected;
 
@@ -157,10 +166,11 @@ namespace LoLProximityChat.App.ViewModels
 
         public async Task StartTestModeAsync()
         {
-            if (_testCts != null || _currentGameId != "") return;
+            if (_testCts != null || (_currentGameId != "" && !_inLobbyRoom)) return;
             await EnsureConnectedAsync();
-            if (_testCts != null || _currentGameId != "") return; // a real game may have been joined meanwhile
+            if (_testCts != null || (_currentGameId != "" && !_inLobbyRoom)) return; // a real game may have been joined meanwhile
 
+            _inLobbyRoom = false; // joining TEST leaves the lobby room (server side)
             _localPlayerName = MyDiscordUsername != "" ? MyDiscordUsername : Environment.UserName;
             _currentGameId = TestMode.Room;
             _testCts = new CancellationTokenSource();
@@ -175,21 +185,26 @@ namespace LoLProximityChat.App.ViewModels
             cts.Cancel();
             await _testRun;
             cts.Dispose();
-            await OnGameEndedAsync(); // Discord volumes back to 100 % and leave the TEST room
+            await OnGameEndedAsync(); // Discord volumes back to normal and leave the TEST room
         }
 
         public async Task OnStateAsync(GameState state)
         {
             await EnsureConnectedAsync();
 
-            var gameId = _currentGameId == "" ? GameRoom.TryGetGameId(state.Players, state.LocalPlayerName) : null;
-            if (gameId != null)
-            {
-                _localPlayerName = state.LocalPlayerName;
-                _currentGameId = gameId;
-                Console.WriteLine($"[JOIN] room {gameId}");
+            // Usually the lobby room already: then nothing to join
+            var gameId = GameRoom.TryGetGameId(state.Players, state.LocalPlayerName);
+            if (gameId != null && gameId != _currentGameId)
+                await JoinRoomAsync(gameId, state.LocalPlayerName);
+            if (gameId != null) _inLobbyRoom = false;
 
-                await _signalR.JoinGameAsync(_currentGameId, _localPlayerName, MyDiscordUsername);
+            if (gameId != null && !_modelLoaded)
+            {
+                _modelLoaded = true;
+
+                // League's window and settings are only known once the game runs
+                var (x, y, size) = AppConfig.Load().MinimapRegion();
+                _tracker.SetRegion(x, y, size);
 
                 _tracker.LoadModel(
                     System.IO.Path.Combine(AppContext.BaseDirectory, "Core", "Models", "champion_classifier.onnx"),
@@ -207,6 +222,34 @@ namespace LoLProximityChat.App.ViewModels
                 Console.WriteLine($"[TRACK] X={pos.Value.x:F0} Y={pos.Value.y:F0}");
                 await _signalR.UpdatePositionAsync(pos.Value.x, pos.Value.y);
             }
+        }
+
+        // Called every LCU poll while no game runs. null = no custom lobby.
+        public async Task OnLobbyAsync(LobbyState? lobby)
+        {
+            if (IsTestMode || (_currentGameId != "" && !_inLobbyRoom)) return;
+            await EnsureConnectedAsync();
+
+            var gameId = lobby is null ? null : GameRoom.FromLobby(lobby.Members);
+            if (gameId == null)
+            {
+                if (_inLobbyRoom) await OnGameEndedAsync(); // left the lobby
+                return;
+            }
+            if (gameId != _currentGameId)
+            {
+                await JoinRoomAsync(gameId, lobby!.LocalName);
+                _inLobbyRoom = true;
+            }
+        }
+
+        private async Task JoinRoomAsync(string gameId, string localName)
+        {
+            _localPlayerName = localName;
+            _currentGameId = gameId;
+            Console.WriteLine($"[JOIN] room {gameId}");
+            Dispatcher.UIThread.Post(RoomPlayers.Clear); // the server sends ExistingPlayers for the new room
+            await _signalR.JoinGameAsync(_currentGameId, _localPlayerName, MyDiscordUsername);
         }
 
         public string DiagnosticText
@@ -242,16 +285,15 @@ namespace LoLProximityChat.App.ViewModels
             await StopTestModeAsync(); // otherwise the test loop keeps sending positions to TEST
             _isConnected = false;
             _currentGameId = "";
+            _inLobbyRoom = false;
+            _modelLoaded = false;
             _localPlayerName = "";
             _tracker.Reset();
             await EnsureConnectedAsync();
         }
 
-        private async Task ResetDiscordVolumesAsync()
-        {
-            foreach (var (_, userId) in _discord.VoiceMembers)
-                await _discord.SetUserVolumeAsync(userId, 1f);
-        }
+        // Settings > Restore volumes: original volume (default) or 100 %
+        public Task ResetDiscordVolumesAsync() => _discord.ResetVolumesAsync(AppConfig.Load().RestoreVolumes);
 
         public async Task OnGameEndedAsync()
         {
@@ -262,6 +304,9 @@ namespace LoLProximityChat.App.ViewModels
 
             _currentGameId = "";
             _localPlayerName = "";
+            _inLobbyRoom = false;
+            _modelLoaded = false;
+            _discordMapping = new();
             _tracker.Reset();
             Dispatcher.UIThread.Post(RoomPlayers.Clear);
         }

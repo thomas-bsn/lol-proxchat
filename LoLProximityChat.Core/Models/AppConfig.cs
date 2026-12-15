@@ -1,4 +1,5 @@
 ﻿using System.Text.Json;
+using LoLProximityChat.Core.Services;
 
 namespace LoLProximityChat.Core.Models
 {
@@ -7,9 +8,11 @@ namespace LoLProximityChat.Core.Models
         public int    MinimapX         { get; set; }
         public int    MinimapY         { get; set; }
         public int    MinimapSize      { get; set; }
+        public bool   MinimapManual    { get; set; } // Recalibrate saved: X/Y/Size win over League's settings
         public string ServerUrl        { get; set; } = "https://lol-proxchat-production.up.railway.app";
         public string DiscordAccessToken { get; set; } = ""; // linked Discord account ("" = not linked)
         public string DiscordClientId { get; set; } = "989513523359006800";
+        public bool   RestoreVolumes  { get; set; } = true; // after a game, give friends back their own Discord volume
 
         private static readonly string ConfigPath =
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
@@ -34,6 +37,15 @@ namespace LoLProximityChat.Core.Models
             var dir = Path.GetDirectoryName(ConfigPath)!;
             Directory.CreateDirectory(dir);
             File.WriteAllText(ConfigPath, JsonSerializer.Serialize(this));
+        }
+
+        // shortcut: windowed mode counts the title bar as game area, Recalibrate fixes it; use the client rect if users hit it
+        public (int X, int Y, int Size) MinimapRegion()
+        {
+            if (MinimapManual) return (MinimapX, MinimapY, MinimapSize);
+            var screen = System.Windows.Forms.Screen.PrimaryScreen!.Bounds;
+            var w = MinimapTracker.FindLoLWindowRect() ?? (screen.X, screen.Y, screen.Width, screen.Height);
+            return (MinimapLayout.Load() ?? MinimapLayout.Default).Region(w.X, w.Y, w.W, w.H);
         }
 
         public static AppConfig Default()

@@ -7,6 +7,15 @@ namespace LoLProximityChat.Core.Models
         [JsonPropertyName("summonerName")]
         public string SummonerName { get; set; } = "";
 
+        // "GameName#TAG"; summonerName is stale since the Riot ID change (Nov 2023)
+        [JsonPropertyName("riotId")]
+        public string RiotId { get; set; } = "";
+
+        [JsonPropertyName("isBot")]
+        public bool IsBot { get; set; }
+
+        public string Name => RiotId != "" ? RiotId : SummonerName;
+
         [JsonPropertyName("championName")]
         public string ChampionName { get; set; } = "";
 

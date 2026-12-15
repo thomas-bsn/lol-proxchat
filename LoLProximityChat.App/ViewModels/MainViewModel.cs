@@ -14,6 +14,7 @@ namespace LoLProximityChat.App.ViewModels
     public partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         private readonly LiveApiPoller _poller  = new();
+        private readonly LobbyPoller _lobbyPoller = new();
         private readonly SignalRClient _signalR = new(AppConfig.Load().ServerUrl);
         private readonly DispatcherTimer _refreshTimer = new() { Interval = TimeSpan.FromSeconds(1) };
 
@@ -51,7 +52,7 @@ namespace LoLProximityChat.App.ViewModels
         [ObservableProperty] private bool _discordOk;
         [ObservableProperty] private bool _voiceOk;
         [ObservableProperty] private bool _serverOk;
-        [ObservableProperty] private IReadOnlyList<string> _voiceMembers = [];
+        [ObservableProperty] private IReadOnlyList<VoiceMember> _voiceMembers = [];
 
         // ── In game ───────────────────────────────────────────────────────────
         [ObservableProperty] private IReadOnlyList<PlayerCard> _allies  = [];
@@ -109,6 +110,9 @@ namespace LoLProximityChat.App.ViewModels
             _poller.OnStateChanged += s  => Dispatcher.UIThread.Post(() => OnStateChanged(s));
             _poller.Start();
 
+            _lobbyPoller.OnLobbyChanged += l => Dispatcher.UIThread.Post(() => OnLobbyChanged(l));
+            _lobbyPoller.Start();
+
             _refreshTimer.Tick += (_, _) => Refresh();
             _refreshTimer.Start();
             _ = Session.StartAsync();
@@ -145,7 +149,8 @@ namespace LoLProximityChat.App.ViewModels
                 false => "Not in a voice channel",
                 null  => "—"
             };
-            var members = Session.VoiceMemberNames.ToList();
+            var members = ScreenRules.VoiceRoster(
+                Session.VoiceMemberNames, Session.RoomDiscordNames, Session.MyDiscordUsername);
             if (!members.SequenceEqual(VoiceMembers)) VoiceMembers = members;
 
             RoomText = Session.CurrentGameId == "" ? "" : $"Room {Session.CurrentGameId}";
@@ -226,14 +231,26 @@ namespace LoLProximityChat.App.ViewModels
             finally { _handlingState = false; }
         }
 
+        private async void OnLobbyChanged(LobbyState? lobby)
+        {
+            if (_lolInGame || _handlingState) return;
+            _handlingState = true;
+            try
+            {
+                await Session.OnLobbyAsync(lobby);
+                Refresh();
+            }
+            finally { _handlingState = false; }
+        }
+
         private void UpdateCards(GameState state)
         {
             var myTeam = state.LocalPlayer?.Team ?? "ORDER";
             List<PlayerCard> Cards(bool mine) => state.Players
                 .Where(p => (p.Team == myTeam) == mine)
-                .Select(p => new PlayerCard(p.ChampionName, p.SummonerName, p.IsDead, p.IsLocalPlayer,
+                .Select(p => new PlayerCard(p.ChampionName, p.Name, p.IsDead, p.IsLocalPlayer,
                     Art(CardArt.SplashUrls(p.RawChampionName, p.SkinId)),
-                    Session.FindVoiceUser(p.SummonerName) is { } user ? Art([CardArt.AvatarUrl(user)]) : null))
+                    Session.FindVoiceUser(p.Name) is { } user ? Art([CardArt.AvatarUrl(user)]) : null))
                 .ToList();
 
             var allies  = Cards(true);
@@ -269,6 +286,7 @@ namespace LoLProximityChat.App.ViewModels
         {
             _refreshTimer.Stop();
             _poller.Dispose();
+            _lobbyPoller.Dispose();
             await Session.DisposeAsync();
         }
     }

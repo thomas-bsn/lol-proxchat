@@ -32,6 +32,7 @@ namespace LoLProximityChat.App.Views
         private void OnRecalibrate(object? sender, RoutedEventArgs e)
         {
             var overlay = new CalibrationOverlay();
+            overlay.Closed += (_, _) => _vm.Settings.RefreshMinimap();
             var lol = System.Diagnostics.Process.GetProcessesByName("League of Legends").FirstOrDefault();
             if (lol != null)
             {
@@ -44,6 +45,8 @@ namespace LoLProximityChat.App.Views
         protected override void OnClosed(EventArgs e)
         {
             base.OnClosed(e);
+            // friends get their volume back before we exit; off the UI thread so Wait() can't deadlock
+            Task.Run(_vm.Session.ResetDiscordVolumesAsync).Wait(TimeSpan.FromSeconds(2));
             _ = _vm.DisposeAsync().AsTask(); // fire and forget, no Wait()
             Environment.Exit(0); // kill the poller/tracker threads now
         }
