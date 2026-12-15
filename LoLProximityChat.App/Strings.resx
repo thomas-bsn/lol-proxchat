@@ -9,6 +9,7 @@
   <data name="FirstLaunchTitle" xml:space="preserve"><value>Hear your friends when they're close on the Rift.</value></data>
   <data name="LinkDiscord" xml:space="preserve"><value>Link Discord</value></data>
   <data name="WaitingTitle" xml:space="preserve"><value>Waiting for a custom game</value></data>
+  <data name="WaitingHint" xml:space="preserve"><value>Create a custom lobby in League: Rift Voice joins it by itself.</value></data>
   <data name="Voice" xml:space="preserve"><value>Voice</value></data>
   <data name="Server" xml:space="preserve"><value>Server</value></data>
   <data name="InYourVoiceChannel" xml:space="preserve"><value>IN YOUR VOICE CHANNEL</value></data>

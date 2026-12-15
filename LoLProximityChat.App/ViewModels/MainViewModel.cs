@@ -56,6 +56,7 @@ namespace LoLProximityChat.App.ViewModels
         [ObservableProperty] private bool _voiceOk;
         [ObservableProperty] private bool _serverOk;
         [ObservableProperty] private IReadOnlyList<VoiceMemberCard> _voiceMembers = [];
+        [ObservableProperty] private string _voiceHeader = "";
 
         // Link Discord popup: a loading state until Discord authenticates, then the failure and its cause if any
         [ObservableProperty] private bool _isLinking;
@@ -148,7 +149,7 @@ namespace LoLProximityChat.App.ViewModels
                 TestMode:          Session.IsTestMode));
             Screen  = screen;
             Problem = problem;
-            if (IsFirstLaunch)
+            if (IsFirstLaunch || IsWaiting) // both screens show the splash art wall
             {
                 var art = FirstLaunchChampions.Select(c => Art(CardArt.SplashUrls(c, 0))).ToArray();
                 if (!art.SequenceEqual(FirstLaunchArt)) FirstLaunchArt = art;
@@ -176,6 +177,7 @@ namespace LoLProximityChat.App.ViewModels
                     Session.FindVoiceMember(m.Name) is { } user ? Art([CardArt.AvatarUrl(user)]) : null))
                 .ToList();
             if (!members.SequenceEqual(VoiceMembers)) VoiceMembers = members;
+            VoiceHeader = $"{Loc.T("InYourVoiceChannel")} · {members.Count}";
 
             if (IsLinking) UpdateLinkProgress();
 
