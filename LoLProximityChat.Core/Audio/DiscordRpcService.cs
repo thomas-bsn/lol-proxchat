@@ -172,10 +172,28 @@ namespace LoLProximityChat.Core.Audio
                 nonce = Guid.NewGuid().ToString()
             });
 
+        // Volumes Discord reports per user (0–200), and the ones they had before we first changed them
+        private Dictionary<string, int> _reportedVolumes = new();
+        private readonly Dictionary<string, int> _originalVolumes = new();
+
         public async Task SetUserVolumeAsync(string userId, float volume)
         {
             if (!_authorized) return;
-            int discordVolume = (int)Math.Clamp(volume * 100f, 0, 100);
+            _originalVolumes.TryAdd(userId, _reportedVolumes.GetValueOrDefault(userId, 100));
+            await SendVolumeAsync(userId, (int)Math.Clamp(volume * 100f, 0, 100));
+        }
+
+        // End of game / test / app close: give back each changed user's original volume (or 100 %)
+        public async Task ResetVolumesAsync(bool restoreOriginal)
+        {
+            if (!_authorized) return; // keep the originals until Discord is back
+            foreach (var (userId, original) in _originalVolumes)
+                await SendVolumeAsync(userId, restoreOriginal ? original : 100);
+            _originalVolumes.Clear();
+        }
+
+        private async Task SendVolumeAsync(string userId, int discordVolume)
+        {
             await WriteFrameAsync(1, new
             {
                 cmd  = "SET_USER_VOICE_SETTINGS",
@@ -395,6 +413,7 @@ namespace LoLProximityChat.Core.Audio
         private void ParseVoiceMembers(JsonElement channelData)
         {
             var members = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var volumes = new Dictionary<string, int>();
 
             if (channelData.TryGetProperty("voice_states", out var states))
             {
@@ -405,10 +424,13 @@ namespace LoLProximityChat.Core.Audio
                     var username = user.GetProperty("username").GetString() ?? "";
                     if (id != "" && username != "")
                         members[username] = id;
+                    if (id != "" && state.TryGetProperty("volume", out var vol) && vol.TryGetDouble(out var v))
+                        volumes[id] = (int)Math.Round(v);
                 }
             }
 
             VoiceMembers = members;
+            _reportedVolumes = volumes;
             OnVoiceMembersChanged?.Invoke(members);
             Console.WriteLine($"[DISCORD RPC] {members.Count} membres : {string.Join(", ", members.Keys)}");
         }

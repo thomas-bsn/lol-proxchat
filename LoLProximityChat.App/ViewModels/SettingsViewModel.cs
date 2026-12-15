@@ -8,6 +8,14 @@ namespace LoLProximityChat.App.ViewModels
     {
         [ObservableProperty] private string _serverUrl = AppConfig.Load().ServerUrl;
         [ObservableProperty] private string _serverStatus = "";
+        [ObservableProperty] private bool _restoreVolumes = AppConfig.Load().RestoreVolumes;
+
+        partial void OnRestoreVolumesChanged(bool value)
+        {
+            var config = AppConfig.Load();
+            config.RestoreVolumes = value;
+            config.Save();
+        }
 
         [RelayCommand]
         private void ChangeServer()

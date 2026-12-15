@@ -41,7 +41,7 @@ namespace LoLProximityChat.App.ViewModels
         public bool? InVoiceChannel { get; private set; }
         public IReadOnlyCollection<string> VoiceMemberNames => _discord.VoiceMembers.Keys;
 
-        // Proximity off: volumes go back to 100 % and server updates are ignored
+        // Proximity off: volumes go back to normal and server updates are ignored
         private bool _proximityEnabled = true;
         public bool ProximityEnabled
         {
@@ -167,7 +167,7 @@ namespace LoLProximityChat.App.ViewModels
             cts.Cancel();
             await _testRun;
             cts.Dispose();
-            await OnGameEndedAsync(); // Discord volumes back to 100 % and leave the TEST room
+            await OnGameEndedAsync(); // Discord volumes back to normal and leave the TEST room
         }
 
         public async Task OnStateAsync(GameState state)
@@ -239,11 +239,8 @@ namespace LoLProximityChat.App.ViewModels
             await EnsureConnectedAsync();
         }
 
-        private async Task ResetDiscordVolumesAsync()
-        {
-            foreach (var (_, userId) in _discord.VoiceMembers)
-                await _discord.SetUserVolumeAsync(userId, 1f);
-        }
+        // Settings > Restore volumes: original volume (default) or 100 %
+        public Task ResetDiscordVolumesAsync() => _discord.ResetVolumesAsync(AppConfig.Load().RestoreVolumes);
 
         public async Task OnGameEndedAsync()
         {

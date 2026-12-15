@@ -210,7 +210,10 @@
                             </Grid>
                         </Grid>
 
-                        <!-- Restore volumes comes with #19 -->
+                        <Grid ColumnDefinitions="140,*" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel">
+                            <TextBlock Text="Volumes" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <CheckBox Grid.Column="1" Content="Restore volumes after a game" IsChecked="{Binding RestoreVolumes}"/>
+                        </Grid>
 
                         <Grid ColumnDefinitions="140,*,Auto">
                             <TextBlock Text="Minimap" FontWeight="SemiBold" VerticalAlignment="Center"/>

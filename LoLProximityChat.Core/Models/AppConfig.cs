@@ -10,6 +10,7 @@ namespace LoLProximityChat.Core.Models
         public string ServerUrl        { get; set; } = "https://lol-proxchat-production.up.railway.app";
         public string DiscordAccessToken { get; set; } = ""; // linked Discord account ("" = not linked)
         public string DiscordClientId { get; set; } = "989513523359006800";
+        public bool   RestoreVolumes  { get; set; } = true; // after a game, give friends back their own Discord volume
 
         private static readonly string ConfigPath =
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
