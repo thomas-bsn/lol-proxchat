@@ -8,7 +8,7 @@
         Icon="avares://RiftVoice/Assets/icon.ico">
 
     <Window.Resources>
-        <!-- One player card. Each team list sets TeamBrush; the splash slot stays a tinted placeholder until #20. -->
+        <!-- One player card. Each team list sets TeamBrush, the tinted placeholder under the splash art. -->
         <DataTemplate x:Key="PlayerCardTemplate" x:DataType="vm:PlayerCard">
             <Border Classes="surface" Classes.dead="{Binding IsDead}" Classes.local="{Binding IsLocal}"
                     Padding="0" Margin="6" ClipToBounds="True" BorderThickness="2" BorderBrush="Transparent">
@@ -19,6 +19,10 @@
                 <StackPanel>
                     <Panel Height="150">
                         <Rectangle Fill="{DynamicResource TeamBrush}" Opacity="0.35"/>
+                        <!-- Loading art is portrait: full width, cropped from the top so faces stay in view -->
+                        <StackPanel ClipToBounds="True">
+                            <Image Source="{Binding Splash}" Stretch="Uniform"/>
+                        </StackPanel>
                         <Rectangle>
                             <Rectangle.Fill>
                                 <LinearGradientBrush StartPoint="0%,40%" EndPoint="0%,100%">
@@ -35,8 +39,14 @@
                             <TextBlock Text="Talking" FontSize="11" FontWeight="SemiBold" Foreground="#0F1116"/>
                         </Border>
                     </Panel>
-                    <TextBlock Classes="secondary" Text="{Binding SummonerName}" FontSize="12"
-                               Margin="10,0,10,10" TextTrimming="CharacterEllipsis"/>
+                    <Grid ColumnDefinitions="Auto,*" Margin="10,0,10,10">
+                        <Border Width="20" Height="20" CornerRadius="10" ClipToBounds="True" Margin="0,0,6,0"
+                                IsVisible="{Binding Avatar, Converter={x:Static ObjectConverters.IsNotNull}}">
+                            <Image Source="{Binding Avatar}" Stretch="UniformToFill"/>
+                        </Border>
+                        <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding SummonerName}" FontSize="12"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    </Grid>
                 </StackPanel>
             </Border>
         </DataTemplate>

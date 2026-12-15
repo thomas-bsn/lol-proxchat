@@ -15,6 +15,7 @@ namespace LoLProximityChat.Core.Services
         [DllImport("user32.dll")] static extern IntPtr FindWindow(string? cls, string title);
         [DllImport("user32.dll")] static extern bool   GetWindowRect(IntPtr h, out RECT r);
         [DllImport("user32.dll")] static extern bool   PrintWindow(IntPtr h, IntPtr hdc, uint flags);
+        [DllImport("user32.dll")] static extern bool   IsWindow(IntPtr h);
         [StructLayout(LayoutKind.Sequential)]
         struct RECT { public int Left, Top, Right, Bottom; }
 
@@ -521,9 +522,12 @@ namespace LoLProximityChat.Core.Services
         }
 
         // ── Screen capture ─────────────────────────────────────────────────────
+        private IntPtr _hwnd; // cached: looking the process up on every tick is slow
+
         private Bitmap? CaptureMinimapBitmap()
         {
-            var hwnd = FindLoLWindow();
+            if (!IsWindow(_hwnd)) _hwnd = FindLoLWindow();
+            var hwnd = _hwnd;
             if (hwnd == IntPtr.Zero)
             {
                 // Fallback: screen capture

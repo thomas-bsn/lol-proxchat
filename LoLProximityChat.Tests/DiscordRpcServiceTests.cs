@@ -89,6 +89,22 @@ public class DiscordRpcServiceTests
     }
 
     [Fact]
+    public async Task Voice_member_carries_their_avatar_hash()
+    {
+        var rpc = NewService();
+        await rpc.HandleMessageAsync("""{"cmd":"AUTHENTICATE","data":{}}""");
+        await rpc.HandleMessageAsync("""
+            {"cmd":"GET_SELECTED_VOICE_CHANNEL","data":{"id":"chan","voice_states":[
+              {"user":{"id":"111","username":"alice","avatar":"a1b2"}},
+              {"user":{"id":"222","username":"bob","avatar":null}}]}}
+            """);
+
+        Assert.Equal(new DiscordUser("111", "alice", "a1b2"), rpc.FindVoiceUser("Alice"));
+        Assert.Equal(new DiscordUser("222", "bob", null), rpc.FindVoiceUser("bob"));
+        Assert.Null(rpc.FindVoiceUser("carol"));
+    }
+
+    [Fact]
     public async Task Leaving_the_voice_channel_empties_members()
     {
         var rpc = NewService();

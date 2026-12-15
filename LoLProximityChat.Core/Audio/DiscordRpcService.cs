@@ -39,6 +39,14 @@ namespace LoLProximityChat.Core.Audio
         private readonly HashSet<string> _speaking = new();
         public event Action<string, bool>? OnSpeakingChanged;
         public bool IsSpeaking(string userId) { lock (_speaking) return _speaking.Contains(userId); }
+
+        // Avatar hash by user id, from the last voice_states (null = default avatar)
+        private Dictionary<string, string?> _voiceAvatars = new();
+
+        public DiscordUser? FindVoiceUser(string discordUsername)
+            => VoiceMembers.FirstOrDefault(m => string.Equals(m.Key, discordUsername, StringComparison.OrdinalIgnoreCase)) is { Value: not null } m
+                ? new DiscordUser(m.Value, m.Key, _voiceAvatars.GetValueOrDefault(m.Value))
+                : null;
         private string? _currentChannelId = null;
 
         // Token of the linked account, saved by the app so the Discord popup shows only once
@@ -427,6 +435,7 @@ namespace LoLProximityChat.Core.Audio
         private void ParseVoiceMembers(JsonElement channelData)
         {
             var members = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var avatars = new Dictionary<string, string?>();
             var volumes = new Dictionary<string, int>();
 
             if (channelData.TryGetProperty("voice_states", out var states))
@@ -438,11 +447,14 @@ namespace LoLProximityChat.Core.Audio
                     var username = user.GetProperty("username").GetString() ?? "";
                     if (id != "" && username != "")
                         members[username] = id;
+                    if (user.TryGetProperty("avatar", out var avatar) && avatar.ValueKind == JsonValueKind.String)
+                        avatars[id] = avatar.GetString();
                     if (id != "" && state.TryGetProperty("volume", out var vol) && vol.TryGetDouble(out var v))
                         volumes[id] = (int)Math.Round(v);
                 }
             }
 
+            _voiceAvatars = avatars;
             VoiceMembers = members;
             lock (_speaking) _speaking.IntersectWith(members.Values); // left while talking: no SPEAKING_STOP
             _reportedVolumes = volumes;
