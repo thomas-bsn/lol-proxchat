@@ -42,12 +42,27 @@ namespace LoLProximityChat.App.Views
             overlay.Show();
         }
 
+        private bool _restart;
+
+        private void OnRestart(object? sender, RoutedEventArgs e)
+        {
+            _restart = true;
+            Close(); // OnClosed resets the volumes first, then starts the new instance
+        }
+
         protected override void OnClosed(EventArgs e)
         {
             base.OnClosed(e);
             // friends get their volume back before we exit; off the UI thread so Wait() can't deadlock
             Task.Run(_vm.Session.ResetDiscordVolumesAsync).Wait(TimeSpan.FromSeconds(2));
             _ = _vm.DisposeAsync().AsTask(); // fire and forget, no Wait()
+            if (_restart)
+            {
+                var exe = Environment.ProcessPath!;
+                // started as `dotnet RiftVoice.dll`: the host needs the dll again
+                var args = Path.GetFileNameWithoutExtension(exe) == "dotnet" ? $"\"{typeof(Program).Assembly.Location}\"" : "";
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, args) { UseShellExecute = false });
+            }
             Environment.Exit(0); // kill the poller/tracker threads now
         }
     }

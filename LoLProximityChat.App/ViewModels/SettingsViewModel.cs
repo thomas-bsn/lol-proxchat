@@ -61,6 +61,13 @@ namespace LoLProximityChat.App.ViewModels
             config.Save();
             _serverStatusKey = changed ? "ServerSavedRestart" : "ServerSaved";
             OnPropertyChanged(nameof(ServerStatus));
+            IsRestartPromptOpen = changed; // the server URL is only read at startup
         }
+
+        // "Restart now?" popup after a server change; Restart itself is in MainWindow (it closes the window)
+        [ObservableProperty] private bool _isRestartPromptOpen;
+
+        [RelayCommand]
+        private void CloseRestartPrompt() => IsRestartPromptOpen = false;
     }
 }

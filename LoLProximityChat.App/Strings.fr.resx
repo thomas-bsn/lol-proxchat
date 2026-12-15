@@ -58,6 +58,10 @@
   <data name="MinimapBottomRight" xml:space="preserve"><value>en bas à droite, taille {0}</value></data>
   <data name="ServerSaved" xml:space="preserve"><value>Enregistré.</value></data>
   <data name="ServerSavedRestart" xml:space="preserve"><value>Enregistré. Relance Rift Voice pour utiliser le nouveau serveur.</value></data>
+  <data name="RestartTitle" xml:space="preserve"><value>Redémarrer Rift Voice ?</value></data>
+  <data name="RestartText" xml:space="preserve"><value>Le nouveau serveur sera utilisé au prochain démarrage.</value></data>
+  <data name="Restart" xml:space="preserve"><value>Redémarrer</value></data>
+  <data name="Later" xml:space="preserve"><value>Plus tard</value></data>
   <data name="CalibrationWindowTitle" xml:space="preserve"><value>Rift Voice · Calibrage de la minimap</value></data>
   <data name="CalibrationTitle" xml:space="preserve"><value>Calibrage de la minimap</value></data>
   <data name="CalibrationPosition" xml:space="preserve"><value>X : {0}  Y : {1}  Taille : {2} px</value></data>
