@@ -49,7 +49,7 @@ _ = Task.Run(async () =>
 {
     while (!cts.Token.IsCancellationRequested)
     {
-        await connection.InvokeAsync("UpdatePosition", gameId, playerName, x, y);
+        await connection.InvokeAsync("UpdatePosition", x, y);
         Console.Write($"\r[POS] ({x:F0}, {y:F0})                    ");
         await Task.Delay(1000, cts.Token);
     }
@@ -66,7 +66,7 @@ while (true)
         case ConsoleKey.F: x = 4000;  y = 4000; Console.WriteLine("\n[MOVE] Far (hors range)"); break;
         case ConsoleKey.Q:
             cts.Cancel();
-            await connection.InvokeAsync("LeaveGame", gameId, playerName);
+            await connection.InvokeAsync("LeaveGame");
             await connection.StopAsync();
             Console.WriteLine("\n[OK] Déconnecté");
             return 0;

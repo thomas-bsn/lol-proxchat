@@ -51,7 +51,7 @@ Discord must be running when the client connects; it shows an authorization prom
 | `DISCORD_CLIENT_SECRET` | — | Discord application client secret |
 | `DISCORD_REDIRECT_URI` | `http://localhost` | Must match a redirect declared in the portal |
 
-The Discord values can also come from configuration keys `Discord:ClientId`, `Discord:ClientSecret` and `Discord:RedirectUri`; environment variables take precedence.
+The Discord values can also come from configuration keys `Discord:ClientId`, `Discord:ClientSecret` and `Discord:RedirectUri`; environment variables take precedence. The server refuses to start if the client ID or secret is missing.
 
 Run the server locally (`dotnet run` in `LoLProximityChat.Server`) or deploy it to any host that sets `PORT`, such as Railway.
 

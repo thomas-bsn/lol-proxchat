@@ -81,16 +81,17 @@ namespace LoLProximityChat.Core.Services
             await _connection.InvokeAsync("JoinGame", gameId, playerName, discordUsername);
         }
 
-        public async Task UpdatePositionAsync(string gameId, string playerName, float x, float y)
+        // le serveur déduit room et pseudo de la connexion (fixés par JoinGameAsync)
+        public async Task UpdatePositionAsync(float x, float y)
         {
             if (_connection is null || _connection.State != HubConnectionState.Connected) return;
-            await _connection.InvokeAsync("UpdatePosition", gameId, playerName, x, y);
+            await _connection.InvokeAsync("UpdatePosition", x, y);
         }
 
-        public async Task LeaveGameAsync(string gameId, string playerName)
+        public async Task LeaveGameAsync()
         {
             if (_connection is null || _connection.State != HubConnectionState.Connected) return;
-            await _connection.InvokeAsync("LeaveGame", gameId, playerName);
+            await _connection.InvokeAsync("LeaveGame");
         }
 
         public async ValueTask DisposeAsync()
