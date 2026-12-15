@@ -1,0 +1,85 @@
+using System.Net;
+using LoLProximityChat.Core.Audio;
+using LoLProximityChat.Core.Services;
+
+namespace LoLProximityChat.Tests;
+
+public class CardArtTests
+{
+    [Fact]
+    public void Splash_urls_try_the_played_skin_then_the_base_skin()
+    {
+        Assert.Equal(
+            [
+                "https://ddragon.leagueoflegends.com/cdn/img/champion/loading/MonkeyKing_7.jpg",
+                "https://ddragon.leagueoflegends.com/cdn/img/champion/loading/MonkeyKing_0.jpg",
+            ],
+            CardArt.SplashUrls("game_character_displayname_MonkeyKing", 7));
+    }
+
+    [Fact]
+    public void Base_skin_has_a_single_splash_url()
+    {
+        Assert.Equal(
+            ["https://ddragon.leagueoflegends.com/cdn/img/champion/loading/LeeSin_0.jpg"],
+            CardArt.SplashUrls("game_character_displayname_LeeSin", 0));
+    }
+
+    [Fact]
+    public void Unknown_champion_has_no_splash_url()
+    {
+        Assert.Empty(CardArt.SplashUrls("", 3));
+    }
+
+    [Fact]
+    public void Avatar_url_uses_the_hash_or_the_default_avatar()
+    {
+        Assert.Equal("https://cdn.discordapp.com/avatars/111/a1b2.png",
+            CardArt.AvatarUrl(new DiscordUser("111", "alice", "a1b2")));
+        // default avatar index = (id >> 22) % 6
+        Assert.Equal("https://cdn.discordapp.com/embed/avatars/5.png",
+            CardArt.AvatarUrl(new DiscordUser("80351110224678912", "nelly", null)));
+    }
+
+    // Answers 200 for the listed urls, 404 otherwise; records every request
+    private class FakeHandler(params string[] found) : HttpMessageHandler
+    {
+        public List<string> Requests { get; } = [];
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var url = request.RequestUri!.ToString();
+            Requests.Add(url);
+            return Task.FromResult(found.Contains(url)
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3]) }
+                : new HttpResponseMessage(HttpStatusCode.NotFound));
+        }
+    }
+
+    private static string NewCacheDir() => Path.Combine(Path.GetTempPath(), "cardart-" + Guid.NewGuid());
+
+    [Fact]
+    public async Task Fetch_falls_back_to_the_next_url_and_caches_on_disk()
+    {
+        var dir = NewCacheDir();
+        var handler = new FakeHandler("https://x/b.jpg");
+        var http = new HttpClient(handler);
+
+        var path = await CardArt.FetchAsync(["https://x/a.jpg", "https://x/b.jpg"], dir, http);
+
+        Assert.NotNull(path);
+        Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(path));
+        Assert.Equal(["https://x/a.jpg", "https://x/b.jpg"], handler.Requests);
+
+        // second time: served from disk, no request
+        handler.Requests.Clear();
+        Assert.Equal(path, await CardArt.FetchAsync(["https://x/a.jpg", "https://x/b.jpg"], dir, http));
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task Fetch_returns_null_when_no_url_answers()
+    {
+        var http = new HttpClient(new FakeHandler());
+        Assert.Null(await CardArt.FetchAsync(["https://x/a.jpg"], NewCacheDir(), http));
+    }
+}

@@ -34,6 +34,14 @@ namespace LoLProximityChat.Core.Audio
 
         public string? FindVoiceUserId(string discordUsername)
             => VoiceMembers.TryGetValue(discordUsername, out var id) ? id : null;
+
+        // Avatar hash by user id, from the last voice_states (null = default avatar)
+        private Dictionary<string, string?> _voiceAvatars = new();
+
+        public DiscordUser? FindVoiceUser(string discordUsername)
+            => VoiceMembers.FirstOrDefault(m => string.Equals(m.Key, discordUsername, StringComparison.OrdinalIgnoreCase)) is { Value: not null } m
+                ? new DiscordUser(m.Value, m.Key, _voiceAvatars.GetValueOrDefault(m.Value))
+                : null;
         private string? _currentChannelId = null;
 
         // Token of the linked account, saved by the app so the Discord popup shows only once
@@ -395,6 +403,7 @@ namespace LoLProximityChat.Core.Audio
         private void ParseVoiceMembers(JsonElement channelData)
         {
             var members = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var avatars = new Dictionary<string, string?>();
 
             if (channelData.TryGetProperty("voice_states", out var states))
             {
@@ -405,9 +414,12 @@ namespace LoLProximityChat.Core.Audio
                     var username = user.GetProperty("username").GetString() ?? "";
                     if (id != "" && username != "")
                         members[username] = id;
+                    if (user.TryGetProperty("avatar", out var avatar) && avatar.ValueKind == JsonValueKind.String)
+                        avatars[id] = avatar.GetString();
                 }
             }
 
+            _voiceAvatars = avatars;
             VoiceMembers = members;
             OnVoiceMembersChanged?.Invoke(members);
             Console.WriteLine($"[DISCORD RPC] {members.Count} membres : {string.Join(", ", members.Keys)}");
