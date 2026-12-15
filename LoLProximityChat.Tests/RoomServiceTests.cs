@@ -51,6 +51,22 @@ public class RoomServiceTests
     }
 
     [Fact]
+    public void ComputeVolumes_never_reveals_where_a_player_without_discord_is()
+    {
+        var rooms = new RoomService();
+        rooms.AddPlayer("conn1", "Alice", "ROOM", "alice_dc");
+        rooms.AddPlayer("conn2", "Mute", "ROOM", "");    // positioned but no Discord: nothing to hear
+        rooms.AddPlayer("conn3", "Lurker", "ROOM", "");  // not positioned yet
+        rooms.UpdatePosition("conn1", 1000, 1000);
+        rooms.UpdatePosition("conn2", 1000, 1000);
+
+        var result = rooms.ComputeVolumes("ROOM");
+
+        Assert.Empty(result["Alice"].volumes);
+        Assert.Equal(1f, result["Mute"].volumes["Alice"]); // still a listener
+    }
+
+    [Fact]
     public void Same_names_in_two_rooms_stay_isolated()
     {
         var rooms = new RoomService();

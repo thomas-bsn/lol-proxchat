@@ -78,6 +78,7 @@
         {
             Dictionary<string, (string connectionId, (float x, float y) pos)> positioned;
             List<string> unpositioned;
+            HashSet<string> audible; // players with a Discord account: the only ones a listener can hear
 
             lock (_lock)
             {
@@ -86,6 +87,7 @@
                 positioned   = room.Where(p => p.Value.Position.HasValue)
                                    .ToDictionary(p => p.Key, p => (p.Value.ConnectionId, p.Value.Position!.Value));
                 unpositioned = room.Where(p => !p.Value.Position.HasValue).Select(p => p.Key).ToList();
+                audible      = room.Where(p => p.Value.Discord != "").Select(p => p.Key).ToHashSet();
             }
 
             var result = new Dictionary<string, (string, Dictionary<string, float>)>();
@@ -95,10 +97,11 @@
                 var volumes = new Dictionary<string, float>();
                 foreach (var speaker in positioned)
                 {
-                    if (speaker.Key == listener.Key) continue;
+                    // a volume nobody can hear would only be a radar on that player's position
+                    if (speaker.Key == listener.Key || !audible.Contains(speaker.Key)) continue;
                     volumes[speaker.Key] = CalculateVolume(listener.Value.pos, speaker.Value.pos);
                 }
-                foreach (var speaker in unpositioned)
+                foreach (var speaker in unpositioned.Where(audible.Contains))
                     volumes[speaker] = 0f;
 
                 result[listener.Key] = (listener.Value.connectionId, volumes);
