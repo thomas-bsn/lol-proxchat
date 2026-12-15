@@ -56,7 +56,7 @@ namespace LoLProximityChat.WPF.ViewModels
                 _audioVm.UpdateVolumes(volumes);
             };
 
-            _signalR.OnPlayerJoined += playerName =>
+            _signalR.OnPlayerJoined += (playerName, _) =>
             {
                 if (playerName != _localPlayerName)
                     _audioVm.AddPlayer(playerName);
