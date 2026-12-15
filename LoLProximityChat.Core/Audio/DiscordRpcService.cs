@@ -33,6 +33,9 @@ namespace LoLProximityChat.Core.Audio
 
         public async Task ConnectAsync()
         {
+            if (IsPipeConnected) return; // sinon nouveau pipe, 2e boucle de lecture et re-popup AUTHORIZE
+            _cts?.Cancel();
+            _pipe?.Dispose();
             _cts = new CancellationTokenSource();
 
             for (int i = 0; i <= 9; i++)

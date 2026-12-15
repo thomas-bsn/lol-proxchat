@@ -212,7 +212,6 @@ namespace LoLProximityChat.WPF.ViewModels
 
             _currentGameId = "";
             _localPlayerName = "";
-            _isConnected = false;
             _tracker.Reset();
         }
 

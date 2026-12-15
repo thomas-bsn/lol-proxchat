@@ -1,3 +1,4 @@
+using System.IO.Pipes;
 using LoLProximityChat.Core.Audio;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -88,5 +89,25 @@ public class DiscordRpcServiceTests
 
         Assert.Null(rpc.FindVoiceUserId("alice"));
         Assert.Empty(rpc.VoiceMembers);
+    }
+
+    [Fact]
+    public async Task Connecting_twice_keeps_the_existing_pipe()
+    {
+        // faux Discord : la 2e instance ne doit jamais recevoir de connexion
+        NamedPipeServerStream NewPipe() => new("discord-ipc-0", PipeDirection.InOut, 2,
+            PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        using var first  = NewPipe();
+        using var second = NewPipe();
+        var firstAccepted  = first.WaitForConnectionAsync();
+        var secondAccepted = second.WaitForConnectionAsync();
+
+        using var rpc = NewService();
+        await rpc.ConnectAsync();
+        await firstAccepted;
+        await rpc.ConnectAsync();
+
+        Assert.NotSame(secondAccepted, await Task.WhenAny(secondAccepted, Task.Delay(300)));
+        Assert.True(rpc.IsPipeConnected);
     }
 }
