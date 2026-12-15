@@ -23,6 +23,11 @@ namespace LoLProximityChat.WPF.ViewModels
         public string CurrentGameId => _currentGameId;
         private bool _isConnected = false;
 
+        // Diagnostic (ticket #7) : derniers états vus, lus par le panneau
+        private bool _serverConnected;
+        private (float x, float y)? _lastPos;
+        private Dictionary<string, float> _lastVolumes = new();
+
         public GameSessionViewModel(SignalRClient signalR, AudioViewModel audioVm)
         {
             _signalR = signalR;
@@ -43,12 +48,13 @@ namespace LoLProximityChat.WPF.ViewModels
 
             _signalR.OnVolumesUpdated += async volumes =>
             {
+                _lastVolumes = volumes;
                 foreach (var (lolName, volume) in volumes)
                 {
                     if (!_discordMapping.TryGetValue(lolName, out var discordUsername))
                         continue;
 
-                    if (!_discord.VoiceMembers.TryGetValue(discordUsername, out var userId))
+                    if (_discord.FindVoiceUserId(discordUsername) is not { } userId)
                         continue;
 
                     await _discord.SetUserVolumeAsync(userId, volume);
@@ -77,7 +83,10 @@ namespace LoLProximityChat.WPF.ViewModels
                 App.Current.Dispatcher.Invoke(() => _audioVm.RemovePlayer(playerName));
 
             _signalR.OnConnectionChanged += connected =>
+            {
+                _serverConnected = connected;
                 OnServerConnectionChanged?.Invoke(connected);
+            };
 
             _signalR.OnReconnected += async () =>
             {
@@ -146,6 +155,7 @@ namespace LoLProximityChat.WPF.ViewModels
 
             // 🔥 NOUVELLE LOGIQUE (REMPLACE TOUT)
             var pos = _tracker.Tick();
+            _lastPos = pos;
 
             if (pos.HasValue && _currentGameId != "")
             {
@@ -156,6 +166,30 @@ namespace LoLProximityChat.WPF.ViewModels
                     pos.Value.x,
                     pos.Value.y
                 );
+            }
+        }
+
+        public string DiagnosticText
+        {
+            get
+            {
+                var sb = new System.Text.StringBuilder();
+                sb.AppendLine($"Serveur : {(_serverConnected ? "connecté" : "déconnecté")} · room {(_currentGameId == "" ? "—" : _currentGameId)}");
+                sb.AppendLine($"Tracker : {_tracker.State} · position {(_lastPos is { } p ? $"{p.x:F0}, {p.y:F0}" : "—")}");
+                sb.AppendLine($"Discord : pipe {(_discord.IsPipeConnected ? "connecté" : "déconnecté")} · {_discord.Status}");
+                sb.AppendLine($"Vocal : {(_discord.VoiceMembers.Count == 0 ? "aucun membre" : string.Join(", ", _discord.VoiceMembers.Keys))}");
+
+                var players = _discordMapping.Keys.Union(_lastVolumes.Keys).Where(n => n != _localPlayerName);
+                foreach (var name in players)
+                {
+                    var discordName = _discordMapping.GetValueOrDefault(name, "");
+                    var voice = discordName == "" ? "pas de Discord"
+                              : _discord.FindVoiceUserId(discordName) != null ? $"{discordName} trouvé dans le vocal"
+                              : $"{discordName} absent du vocal";
+                    var vol = _lastVolumes.TryGetValue(name, out var v) ? $"{v * 100:F0} %" : "—";
+                    sb.AppendLine($"  {name} : volume {vol} · {voice}");
+                }
+                return sb.ToString().TrimEnd();
             }
         }
 
