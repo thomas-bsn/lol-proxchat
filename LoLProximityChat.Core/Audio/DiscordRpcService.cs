@@ -103,6 +103,7 @@ namespace LoLProximityChat.Core.Audio
         public async Task LinkAsync()
         {
             _linkRequested = true;
+            SetStatus("DiscordWaitingAuth"); // forget the last attempt's failure: the app shows this one's outcome
             if (_ready && AccessToken == null) await AuthorizeAsync();
             else await ConnectAsync();
         }
@@ -426,7 +427,7 @@ namespace LoLProximityChat.Core.Audio
         {
             try
             {
-                using var http = new System.Net.Http.HttpClient();
+                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(15) };
                 var payload    = JsonSerializer.Serialize(new { code });
                 var content    = new System.Net.Http.StringContent(
                     payload, Encoding.UTF8, "application/json");
@@ -449,7 +450,7 @@ namespace LoLProximityChat.Core.Audio
             catch (Exception ex)
             {
                 Console.WriteLine($"[DISCORD RPC] ExchangeCode erreur: {ex.Message}");
-                SetStatus("DiscordTokenFailed", ex.Message);
+                SetStatus("DiscordServerUnreachable", ex.Message); // no answer at all: server down or wrong URL
                 return null;
             }
         }

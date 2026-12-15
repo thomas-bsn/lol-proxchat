@@ -97,4 +97,15 @@
   <data name="DiscordAuthFailed" xml:space="preserve"><value>Sign-in failed: {0}</value></data>
   <data name="DiscordAuthorized" xml:space="preserve"><value>Authorized</value></data>
   <data name="DiscordTokenFailed" xml:space="preserve"><value>Token exchange failed: {0}</value></data>
+  <data name="DiscordServerUnreachable" xml:space="preserve"><value>Server unreachable: {0}</value></data>
+  <data name="LinkingTitle" xml:space="preserve"><value>Linking Discord…</value></data>
+  <data name="LinkingText" xml:space="preserve"><value>Accept the request in Discord. Its window can open behind this one.</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="LinkFailedTitle" xml:space="preserve"><value>Discord link failed</value></data>
+  <data name="DiscordNotFoundCause" xml:space="preserve"><value>Discord isn't running on this PC. Open the Discord app, then try again.</value></data>
+  <data name="DiscordAuthDeniedCause" xml:space="preserve"><value>The request was refused or closed in Discord.</value></data>
+  <data name="DiscordServerUnreachableCause" xml:space="preserve"><value>The Rift Voice server ({0}) doesn't answer: it may be down, or the address in the settings is wrong.</value></data>
+  <data name="DiscordTokenFailedCause" xml:space="preserve"><value>The Rift Voice server ({0}) refused the request: it may run another version, or its Discord client ID, secret or redirect is wrong.</value></data>
+  <data name="DiscordAuthFailedCause" xml:space="preserve"><value>Discord refused the sign-in. If it keeps failing, check you're an App Tester of the Discord app.</value></data>
+  <data name="DiscordPipeClosedCause" xml:space="preserve"><value>Discord was closed or restarted during the link.</value></data>
 </root>

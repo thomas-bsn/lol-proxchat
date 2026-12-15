@@ -10,6 +10,8 @@ using LoLProximityChat.Core.Services;
 namespace LoLProximityChat.App.ViewModels
 {
     // Splash / Avatar are null until downloaded (or if unavailable): the card shows a team-tinted placeholder.
+    public record VoiceMemberCard(string Name, bool HasRiftVoice, Bitmap? Avatar);
+
     public record PlayerCard(string ChampionName, string SummonerName, bool IsDead, bool IsLocal, Bitmap? Splash, Bitmap? Avatar, bool IsTalking);
 
     public partial class MainViewModel : ObservableObject, IAsyncDisposable
@@ -53,7 +55,13 @@ namespace LoLProximityChat.App.ViewModels
         [ObservableProperty] private bool _discordOk;
         [ObservableProperty] private bool _voiceOk;
         [ObservableProperty] private bool _serverOk;
-        [ObservableProperty] private IReadOnlyList<VoiceMember> _voiceMembers = [];
+        [ObservableProperty] private IReadOnlyList<VoiceMemberCard> _voiceMembers = [];
+
+        // Link Discord popup: a loading state until Discord authenticates, then the failure and its cause if any
+        [ObservableProperty] private bool _isLinking;
+        [ObservableProperty] private bool _isLinkFailed;
+        [ObservableProperty] private string _linkFailCause = "";
+        [ObservableProperty] private string _linkFailDetail = "";
 
         // ── In game ───────────────────────────────────────────────────────────
         [ObservableProperty] private IReadOnlyList<PlayerCard> _allies  = [];
@@ -163,8 +171,13 @@ namespace LoLProximityChat.App.ViewModels
                 null  => "—"
             };
             var members = ScreenRules.VoiceRoster(
-                Session.VoiceMemberNames, Session.RoomDiscordNames, Session.MyDiscordUsername);
+                    Session.VoiceMemberNames, Session.RoomDiscordNames, Session.MyDiscordUsername)
+                .Select(m => new VoiceMemberCard(m.Name, m.HasRiftVoice,
+                    Session.FindVoiceMember(m.Name) is { } user ? Art([CardArt.AvatarUrl(user)]) : null))
+                .ToList();
             if (!members.SequenceEqual(VoiceMembers)) VoiceMembers = members;
+
+            if (IsLinking) UpdateLinkProgress();
 
             RoomText = Session.CurrentGameId == "" ? "" : Loc.T("Room", Session.CurrentGameId);
             DiagnosticText = Session.DiagnosticText;
@@ -173,7 +186,28 @@ namespace LoLProximityChat.App.ViewModels
         // ── Commands ──────────────────────────────────────────────────────────
         // Opens Discord's authorization popup; the screen moves on once Discord accepts
         [RelayCommand]
-        private Task LinkDiscord() => Session.LinkDiscordAsync();
+        private async Task LinkDiscord()
+        {
+            IsLinkFailed = false;
+            IsLinking = true;
+            await Session.LinkDiscordAsync();
+            Refresh();
+        }
+
+        // Still waiting on Discord or the server: keep loading. Otherwise close the popup, or show why it failed.
+        private void UpdateLinkProgress()
+        {
+            var key = Session.DiscordStatusKey;
+            if (key is "DiscordWaitingAuth" or "DiscordNotConnected") return;
+            IsLinking = false;
+            if (key == "DiscordAuthorized") return;
+            LinkFailCause  = Loc.T(key + "Cause", AppConfig.Load().ServerUrl);
+            LinkFailDetail = Session.DiscordStatus;
+            IsLinkFailed = true;
+        }
+
+        [RelayCommand]
+        private void CloseLink() => IsLinking = IsLinkFailed = false;
 
         [RelayCommand]
         private async Task UnlinkDiscord()

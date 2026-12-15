@@ -42,6 +42,8 @@ namespace LoLProximityChat.App.ViewModels
         public string? ServerError => _signalR.LastError;
         public bool DiscordRunning => _discord.IsPipeConnected;
         public string DiscordStatus => Loc.T(_discord.Status, _discord.StatusDetail);
+        public string DiscordStatusKey => _discord.Status;
+        public DiscordUser? FindVoiceMember(string discordName) => _discord.FindVoiceUser(discordName);
         public bool? InVoiceChannel { get; private set; }
         public IReadOnlyCollection<string> VoiceMemberNames => _discord.VoiceMembers.Keys;
         // Discord usernames of the players in our room: they have Rift Voice

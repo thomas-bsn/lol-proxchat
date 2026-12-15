@@ -97,4 +97,15 @@
   <data name="DiscordAuthFailed" xml:space="preserve"><value>Connexion échouée : {0}</value></data>
   <data name="DiscordAuthorized" xml:space="preserve"><value>Autorisé</value></data>
   <data name="DiscordTokenFailed" xml:space="preserve"><value>Échange de token échoué : {0}</value></data>
+  <data name="DiscordServerUnreachable" xml:space="preserve"><value>Serveur injoignable : {0}</value></data>
+  <data name="LinkingTitle" xml:space="preserve"><value>Liaison avec Discord…</value></data>
+  <data name="LinkingText" xml:space="preserve"><value>Accepte la demande dans Discord. Sa fenêtre peut s'ouvrir derrière celle-ci.</value></data>
+  <data name="Cancel" xml:space="preserve"><value>Annuler</value></data>
+  <data name="LinkFailedTitle" xml:space="preserve"><value>La liaison Discord a échoué</value></data>
+  <data name="DiscordNotFoundCause" xml:space="preserve"><value>Discord n'est pas lancé sur ce PC. Ouvre l'app Discord, puis réessaie.</value></data>
+  <data name="DiscordAuthDeniedCause" xml:space="preserve"><value>La demande a été refusée ou fermée dans Discord.</value></data>
+  <data name="DiscordServerUnreachableCause" xml:space="preserve"><value>Le serveur Rift Voice ({0}) ne répond pas : il est peut-être arrêté, ou l'adresse dans les paramètres est fausse.</value></data>
+  <data name="DiscordTokenFailedCause" xml:space="preserve"><value>Le serveur Rift Voice ({0}) a refusé la demande : il tourne peut-être une autre version, ou son client ID, son secret ou son redirect Discord est faux.</value></data>
+  <data name="DiscordAuthFailedCause" xml:space="preserve"><value>Discord a refusé la connexion. Si ça continue, vérifie que tu es App Tester de l'app Discord.</value></data>
+  <data name="DiscordPipeClosedCause" xml:space="preserve"><value>Discord a été fermé ou redémarré pendant la liaison.</value></data>
 </root>

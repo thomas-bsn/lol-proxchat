@@ -132,14 +132,20 @@
                             <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="core:VoiceMember">
-                                <Border Classes="surface" Padding="10,6" Margin="0,0,8,8">
+                            <DataTemplate x:DataType="vm:VoiceMemberCard">
+                                <Border Classes="surface" Padding="8,6,10,6" Margin="0,0,8,8">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Border Width="28" Height="28" CornerRadius="14" ClipToBounds="True"
+                                            Background="#2A2E38" VerticalAlignment="Center">
+                                        <Image Source="{Binding Avatar}" Stretch="UniformToFill"/>
+                                    </Border>
                                     <StackPanel>
                                         <TextBlock Text="{Binding Name}"/>
                                         <TextBlock Text="{l:Tr HasRiftVoice}" FontSize="12" Foreground="{StaticResource AccentBrush}"
                                                    IsVisible="{Binding HasRiftVoice}"/>
                                         <TextBlock Text="{l:Tr NeedsRiftVoice}" FontSize="12" Classes="secondary"
                                                    IsVisible="{Binding !HasRiftVoice}"/>
+                                    </StackPanel>
                                     </StackPanel>
                                 </Border>
                             </DataTemplate>
@@ -260,6 +266,33 @@
                             <TextBlock Grid.Column="1" Classes="secondary" Text="{l:Tr DiagnosticsHint}" VerticalAlignment="Center"/>
                             <Button Grid.Column="2" Content="{l:Tr Open}" Click="OnOpenDiagnostics"/>
                         </Grid>
+                    </StackPanel>
+                </Border>
+            </Border>
+
+            <!-- Link Discord: waiting for Discord and the server -->
+            <Border IsVisible="{Binding IsLinking}" Background="#CC0F1116">
+                <Border Classes="surface" Width="440" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <StackPanel Spacing="16">
+                        <TextBlock Classes="h2" Text="{l:Tr LinkingTitle}"/>
+                        <ProgressBar IsIndeterminate="True" Foreground="{StaticResource AccentBrush}"/>
+                        <TextBlock Classes="secondary" Text="{l:Tr LinkingText}" TextWrapping="Wrap"/>
+                        <Button HorizontalAlignment="Right" Content="{l:Tr Cancel}" Command="{Binding CloseLinkCommand}"/>
+                    </StackPanel>
+                </Border>
+            </Border>
+
+            <!-- Link Discord failed: the cause in plain words, the raw error below -->
+            <Border IsVisible="{Binding IsLinkFailed}" Background="#CC0F1116">
+                <Border Classes="surface" Width="440" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <StackPanel Spacing="16">
+                        <TextBlock Classes="h2" Text="{l:Tr LinkFailedTitle}" Foreground="{StaticResource EnemyBrush}"/>
+                        <TextBlock Text="{Binding LinkFailCause}" TextWrapping="Wrap"/>
+                        <TextBlock Classes="secondary" FontSize="12" Text="{Binding LinkFailDetail}" TextWrapping="Wrap"/>
+                        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                            <Button Content="{l:Tr Close}" Command="{Binding CloseLinkCommand}"/>
+                            <Button Classes="primary" Content="{l:Tr TryAgain}" Command="{Binding LinkDiscordCommand}"/>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
             </Border>
