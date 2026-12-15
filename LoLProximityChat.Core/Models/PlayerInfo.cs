@@ -10,6 +10,10 @@ namespace LoLProximityChat.Core.Models
         [JsonPropertyName("championName")]
         public string ChampionName { get; set; } = "";
 
+        // Clé interne non localisée, ex. "game_character_displayname_Nunu"
+        [JsonPropertyName("rawChampionName")]
+        public string RawChampionName { get; set; } = "";
+
         [JsonPropertyName("team")]
         public string Team { get; set; } = ""; // "ORDER" | "CHAOS"
 
@@ -24,4 +28,4 @@ namespace LoLProximityChat.Core.Models
 
         public string TeamLabel => Team == "ORDER" ? "Bleu" : "Rouge";
     }
-}
+}

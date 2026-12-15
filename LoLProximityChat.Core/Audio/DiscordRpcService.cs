@@ -6,7 +6,7 @@ namespace LoLProximityChat.Core.Audio
 {
     public class DiscordRpcService : IDisposable
     {
-        public Dictionary<string, string> VoiceMembers { get; private set; } = new();
+        public Dictionary<string, string> VoiceMembers { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
         public event Action<Dictionary<string, string>>? OnVoiceMembersChanged;
 
         private readonly string _clientId;
@@ -15,6 +15,14 @@ namespace LoLProximityChat.Core.Audio
         private CancellationTokenSource? _cts;
         private readonly SemaphoreSlim _writeLock = new(1, 1);
         private bool _authorized = false;
+
+        // Diagnostic : dernier état connu du lien Discord (raison de l'échec sinon)
+        public string Status { get; private set; } = "Non connecté";
+        public bool IsPipeConnected => _pipe?.IsConnected == true;
+        public bool IsAuthorized => _authorized;
+
+        public string? FindVoiceUserId(string discordUsername)
+            => VoiceMembers.TryGetValue(discordUsername, out var id) ? id : null;
         private string? _currentChannelId = null;
 
         public DiscordRpcService(string clientId, string serverUrl)
@@ -25,6 +33,9 @@ namespace LoLProximityChat.Core.Audio
 
         public async Task ConnectAsync()
         {
+            if (IsPipeConnected) return; // sinon nouveau pipe, 2e boucle de lecture et re-popup AUTHORIZE
+            _cts?.Cancel();
+            _pipe?.Dispose();
             _cts = new CancellationTokenSource();
 
             for (int i = 0; i <= 9; i++)
@@ -47,8 +58,11 @@ namespace LoLProximityChat.Core.Audio
             if (_pipe == null)
             {
                 Console.WriteLine("[DISCORD RPC] Discord non trouvé");
+                Status = "Discord non trouvé (pipe discord-ipc absent)";
                 return;
             }
+
+            Status = "Pipe connecté, en attente d'autorisation";
 
             await HandshakeAsync();
             _ = ReadLoopAsync(_cts.Token);
@@ -163,12 +177,13 @@ namespace LoLProximityChat.Core.Audio
                 catch (Exception ex)
                 {
                     Console.WriteLine($"[DISCORD RPC] Read error: {ex.Message}");
+                    Status = $"Pipe fermé : {ex.Message}";
                     break;
                 }
             }
         }
 
-        private async Task HandleMessageAsync(string json)
+        internal async Task HandleMessageAsync(string json)
         {
             try
             {
@@ -195,6 +210,7 @@ namespace LoLProximityChat.Core.Audio
                         authEvt.GetString() == "ERROR")
                     {
                         Console.WriteLine("[DISCORD RPC] Autorisation refusée");
+                        Status = $"Autorisation refusée : {ErrorMessage(root)}";
                         return;
                     }
 
@@ -216,11 +232,13 @@ namespace LoLProximityChat.Core.Audio
                         authEvt2.GetString() == "ERROR")
                     {
                         Console.WriteLine("[DISCORD RPC] Authentification échouée");
+                        Status = $"Authentification échouée : {ErrorMessage(root)}";
                         return;
                     }
 
                     Console.WriteLine("[DISCORD RPC] Authentifié ✓");
                     _authorized = true;
+                    Status = "Autorisé";
 
                     // Subscribe à VOICE_CHANNEL_SELECT pour détecter les changements de channel
                     await SubscribeToChannelSelectAsync();
@@ -239,7 +257,7 @@ namespace LoLProximityChat.Core.Audio
                     if (data.ValueKind == JsonValueKind.Null)
                     {
                         Console.WriteLine("[DISCORD RPC] Pas dans un channel vocal");
-                        VoiceMembers = new();
+                        VoiceMembers = new(StringComparer.OrdinalIgnoreCase);
                         OnVoiceMembersChanged?.Invoke(VoiceMembers);
                         return;
                     }
@@ -286,6 +304,10 @@ namespace LoLProximityChat.Core.Audio
             }
         }
 
+        private static string ErrorMessage(JsonElement root)
+            => root.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.Object &&
+               d.TryGetProperty("message", out var m) ? m.GetString() ?? "" : "";
+
         private async Task<string?> ExchangeCodeAsync(string code)
         {
             try
@@ -300,6 +322,7 @@ namespace LoLProximityChat.Core.Audio
                 if (!response.IsSuccessStatusCode)
                 {
                     Console.WriteLine($"[DISCORD RPC] Échange token échoué: {response.StatusCode}");
+                    Status = $"Échange de token échoué : HTTP {(int)response.StatusCode}";
                     return null;
                 }
 
@@ -312,13 +335,14 @@ namespace LoLProximityChat.Core.Audio
             catch (Exception ex)
             {
                 Console.WriteLine($"[DISCORD RPC] ExchangeCode erreur: {ex.Message}");
+                Status = $"Échange de token échoué : {ex.Message}";
                 return null;
             }
         }
 
         private void ParseVoiceMembers(JsonElement channelData)
         {
-            var members = new Dictionary<string, string>();
+            var members = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
             if (channelData.TryGetProperty("voice_states", out var states))
             {

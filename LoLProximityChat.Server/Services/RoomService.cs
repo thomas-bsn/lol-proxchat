@@ -2,7 +2,7 @@
 {
     public class RoomService
     {
-        private readonly Dictionary<string, Dictionary<string, (float x, float y)>> _rooms          = new();
+        private readonly Dictionary<string, Dictionary<string, (float x, float y)?>> _rooms          = new();
         private readonly Dictionary<string, string> _connectionToPlayer   = new();
         private readonly Dictionary<string, string> _playerToConnection   = new();
         private readonly Dictionary<string, string> _connectionToGame     = new();
@@ -19,7 +19,7 @@
                 _playerToConnection[playerName]    = connectionId;
                 _connectionToGame[connectionId]    = gameId;
                 _playerToDiscord[playerName]       = discordUsername; // NOUVEAU
-                _rooms[gameId][playerName]         = (0f, 0f);
+                _rooms[gameId][playerName]         = null; // pas de position tant que le client n'en a pas envoyé
             }
         }
 
@@ -96,11 +96,14 @@
         {
             Dictionary<string, (float x, float y)> positions;
             Dictionary<string, string> connections;
+            List<string> unpositioned;
 
             lock (_lock)
             {
                 if (!_rooms.TryGetValue(gameId, out var room)) return new();
-                positions   = new(room);
+                // un joueur sans position reçue n'est pas auditeur, et les autres l'entendent à 0
+                positions    = room.Where(p => p.Value.HasValue).ToDictionary(p => p.Key, p => p.Value!.Value);
+                unpositioned = room.Where(p => !p.Value.HasValue).Select(p => p.Key).ToList();
                 connections = new(_playerToConnection);
             }
 
@@ -126,6 +129,8 @@
                     Console.WriteLine($"[VOLUMES] {listener.Key} entend {speaker.Key} : distance={dist:F0} → volume={vol:F3}");
                     volumes[speaker.Key] = vol;
                 }
+                foreach (var speaker in unpositioned)
+                    volumes[speaker] = 0f;
 
                 result[listener.Key] = (connId, volumes);
             }
@@ -146,4 +151,4 @@
             return MathF.Pow(volume, 2);
         }
     }
-}
+}

@@ -5,7 +5,21 @@ namespace LoLProximityChat.WPF.Views
 {
     public partial class MainWindow : Window
     {
-        public MainWindow() => InitializeComponent();
+        private readonly System.Windows.Threading.DispatcherTimer _diagTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+
+        public MainWindow()
+        {
+            InitializeComponent();
+            _diagTimer.Tick += (_, _) => (DataContext as MainViewModel)?.RefreshDiagnostic();
+        }
+
+        private void OnDiagnosticExpanded(object sender, RoutedEventArgs e)
+        {
+            (DataContext as MainViewModel)?.RefreshDiagnostic();
+            _diagTimer.Start();
+        }
+
+        private void OnDiagnosticCollapsed(object sender, RoutedEventArgs e) => _diagTimer.Stop();
 
         private void OnOpenCalibration(object sender, RoutedEventArgs e)
         {
@@ -27,6 +41,9 @@ namespace LoLProximityChat.WPF.Views
 
         private void OnToggleMute(object sender, RoutedEventArgs e)
             => (DataContext as MainViewModel)?.Audio.ToggleMicMute();
+
+        private void OnToggleTestMode(object sender, RoutedEventArgs e)
+            => (DataContext as MainViewModel)?.ToggleTestMode();
 
         private void OnReconnect(object sender, RoutedEventArgs e)
             => (DataContext as MainViewModel)?.Reconnect();

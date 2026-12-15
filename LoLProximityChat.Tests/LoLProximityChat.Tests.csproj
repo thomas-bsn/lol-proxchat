@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="8.0.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
+    <PackageReference Include="xunit" Version="2.5.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\LoLProximityChat.Core\Services\SignalRClient.cs" Link="Linked\SignalRClient.cs" />
+    <Compile Include="..\LoLProximityChat.Core\Models\PlayerInfo.cs" Link="Linked\PlayerInfo.cs" />
+    <Compile Include="..\LoLProximityChat.Core\Services\GameRoom.cs" Link="Linked\GameRoom.cs" />
+    <Compile Include="..\LoLProximityChat.Core\Services\ChampionLabels.cs" Link="Linked\ChampionLabels.cs" />
+    <Compile Include="..\LoLProximityChat.Core\Services\TestMode.cs" Link="Linked\TestMode.cs" />
+    <Compile Include="..\LoLProximityChat.Core\Audio\DiscordRpcService.cs" Link="Linked\DiscordRpcService.cs" />
+    <Compile Include="..\LoLProximityChat.FakePlayer\FakePlayerArgs.cs" Link="Linked\FakePlayerArgs.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\LoLProximityChat.Server\LoLProximityChat.Server.csproj" />
+  </ItemGroup>
+
+</Project>

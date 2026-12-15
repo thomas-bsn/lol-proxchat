@@ -20,7 +20,13 @@ namespace LoLProximityChat.WPF.ViewModels
         private string _currentGameId = "";
         private string _localPlayerName = "";
         public string LocalPlayerName => _localPlayerName;
+        public string CurrentGameId => _currentGameId;
         private bool _isConnected = false;
+
+        // Diagnostic (ticket #7) : derniers états vus, lus par le panneau
+        private bool _serverConnected;
+        private (float x, float y)? _lastPos;
+        private Dictionary<string, float> _lastVolumes = new();
 
         public GameSessionViewModel(SignalRClient signalR, AudioViewModel audioVm)
         {
@@ -42,38 +48,45 @@ namespace LoLProximityChat.WPF.ViewModels
 
             _signalR.OnVolumesUpdated += async volumes =>
             {
+                _lastVolumes = volumes;
                 foreach (var (lolName, volume) in volumes)
                 {
                     if (!_discordMapping.TryGetValue(lolName, out var discordUsername))
                         continue;
 
-                    if (!_discord.VoiceMembers.TryGetValue(discordUsername, out var userId))
+                    if (_discord.FindVoiceUserId(discordUsername) is not { } userId)
                         continue;
 
                     await _discord.SetUserVolumeAsync(userId, volume);
                 }
 
-                _audioVm.UpdateVolumes(volumes);
+                App.Current.Dispatcher.Invoke(() => _audioVm.UpdateVolumes(volumes));
             };
 
-            _signalR.OnPlayerJoined += playerName =>
+            _signalR.OnPlayerJoined += (playerName, _) =>
             {
                 if (playerName != _localPlayerName)
-                    _audioVm.AddPlayer(playerName);
+                    App.Current.Dispatcher.Invoke(() => _audioVm.AddPlayer(playerName));
             };
 
             _signalR.OnExistingPlayers += players =>
             {
-                foreach (var name in players)
-                    if (name != _localPlayerName)
-                        _audioVm.AddPlayer(name);
+                App.Current.Dispatcher.Invoke(() =>
+                {
+                    foreach (var name in players)
+                        if (name != _localPlayerName)
+                            _audioVm.AddPlayer(name);
+                });
             };
 
             _signalR.OnPlayerLeft += playerName =>
-                _audioVm.RemovePlayer(playerName);
+                App.Current.Dispatcher.Invoke(() => _audioVm.RemovePlayer(playerName));
 
             _signalR.OnConnectionChanged += connected =>
+            {
+                _serverConnected = connected;
                 OnServerConnectionChanged?.Invoke(connected);
+            };
 
             _signalR.OnReconnected += async () =>
             {
@@ -84,33 +97,67 @@ namespace LoLProximityChat.WPF.ViewModels
             };
         }
 
+        private async Task EnsureConnectedAsync()
+        {
+            if (_isConnected) return;
+            _isConnected = true;
+            await _signalR.ConnectAsync();
+            await _discord.ConnectAsync();
+            await Task.Delay(500);
+        }
+
+        private CancellationTokenSource? _testCts;
+        private Task _testRun = Task.CompletedTask;
+        public bool IsTestMode => _testCts != null;
+
+        public async Task StartTestModeAsync()
+        {
+            if (_testCts != null || _currentGameId != "") return;
+            await EnsureConnectedAsync();
+            if (_testCts != null || _currentGameId != "") return; // une vraie game a pu être rejointe pendant l'attente
+
+            _localPlayerName = _config.MyDiscordUsername != "" ? _config.MyDiscordUsername : Environment.UserName;
+            _currentGameId = TestMode.Room;
+            _testCts = new CancellationTokenSource();
+            _testRun = TestMode.RunAsync(_signalR, _localPlayerName, _config.MyDiscordUsername, _testCts.Token);
+        }
+
+        public async Task StopTestModeAsync()
+        {
+            var cts = _testCts;
+            if (cts == null) return;
+            _testCts = null;
+            cts.Cancel();
+            await _testRun;
+            cts.Dispose();
+            await OnGameEndedAsync(); // remet les volumes Discord à 100 % et quitte la room TEST
+        }
+
         public async Task OnStateAsync(GameState state)
         {
-            if (!_isConnected)
-            {
-                _isConnected = true;
-                await _signalR.ConnectAsync();
-                await _discord.ConnectAsync();
-                await Task.Delay(500);
-            }
+            await EnsureConnectedAsync();
 
-            if (_currentGameId == "" && state.Players.Count >= 2 && state.LocalPlayerName != "")
+            var gameId = _currentGameId == "" ? GameRoom.TryGetGameId(state.Players, state.LocalPlayerName) : null;
+            if (gameId != null)
             {
                 _localPlayerName = state.LocalPlayerName;
-                _currentGameId = GenerateGameId(state.Players);
+                _currentGameId = gameId;
+                Console.WriteLine($"[JOIN] room {gameId}");
 
                 await _signalR.JoinGameAsync(_currentGameId, _localPlayerName, _config.MyDiscordUsername);
 
                 // 🔥 Load ONNX model ici
                 _tracker.LoadModel(
-                    "Core/Models/champion_classifier.onnx",
-                    "Core/Models/champion_labels.json",
-                    state.LocalPlayer.ChampionName
+                    System.IO.Path.Combine(AppContext.BaseDirectory, "Core", "Models", "champion_classifier.onnx"),
+                    System.IO.Path.Combine(AppContext.BaseDirectory, "Core", "Models", "champion_labels.json"),
+                    state.LocalPlayer.ChampionName,
+                    state.LocalPlayer.RawChampionName
                 );
             }
 
             // 🔥 NOUVELLE LOGIQUE (REMPLACE TOUT)
             var pos = _tracker.Tick();
+            _lastPos = pos;
 
             if (pos.HasValue && _currentGameId != "")
             {
@@ -124,17 +171,35 @@ namespace LoLProximityChat.WPF.ViewModels
             }
         }
 
-        private static string GenerateGameId(List<PlayerInfo> players)
+        public string DiagnosticText
         {
-            var names = players.Select(p => p.SummonerName).OrderBy(n => n);
-            var key = string.Join("_", names);
-            var bytes = System.Security.Cryptography.SHA256.HashData(
-                System.Text.Encoding.UTF8.GetBytes(key));
-            return Convert.ToHexString(bytes)[..8];
+            get
+            {
+                var sb = new System.Text.StringBuilder();
+                sb.AppendLine($"Serveur : {(_serverConnected ? "connecté" : "déconnecté")} · room {(_currentGameId == "" ? "—" : _currentGameId)}");
+                if (!_serverConnected && _signalR.LastError is { } err)
+                    sb.AppendLine($"  erreur : {err}");
+                sb.AppendLine($"Tracker : {_tracker.State} · position {(_lastPos is { } p ? $"{p.x:F0}, {p.y:F0}" : "—")}");
+                sb.AppendLine($"Discord : pipe {(_discord.IsPipeConnected ? "connecté" : "déconnecté")} · {_discord.Status}");
+                sb.AppendLine($"Vocal : {(_discord.VoiceMembers.Count == 0 ? "aucun membre" : string.Join(", ", _discord.VoiceMembers.Keys))}");
+
+                var players = _discordMapping.Keys.Union(_lastVolumes.Keys).Where(n => n != _localPlayerName);
+                foreach (var name in players)
+                {
+                    var discordName = _discordMapping.GetValueOrDefault(name, "");
+                    var voice = discordName == "" ? "pas de Discord"
+                              : _discord.FindVoiceUserId(discordName) != null ? $"{discordName} trouvé dans le vocal"
+                              : $"{discordName} absent du vocal";
+                    var vol = _lastVolumes.TryGetValue(name, out var v) ? $"{v * 100:F0} %" : "—";
+                    sb.AppendLine($"  {name} : volume {vol} · {voice}");
+                }
+                return sb.ToString().TrimEnd();
+            }
         }
 
         public async Task ReconnectAsync()
         {
+            await StopTestModeAsync(); // sinon la boucle test continue d'envoyer des positions dans TEST
             _isConnected = false;
             _currentGameId = "";
             _localPlayerName = "";
@@ -147,11 +212,11 @@ namespace LoLProximityChat.WPF.ViewModels
             foreach (var (_, userId) in _discord.VoiceMembers)
                 await _discord.SetUserVolumeAsync(userId, 1f);
 
-            await _signalR.LeaveGameAsync(_currentGameId, _localPlayerName);
+            if (_currentGameId != "")
+                await _signalR.LeaveGameAsync(_currentGameId, _localPlayerName);
 
             _currentGameId = "";
             _localPlayerName = "";
-            _isConnected = false;
             _tracker.Reset();
         }
 
@@ -162,4 +227,4 @@ namespace LoLProximityChat.WPF.ViewModels
             await _signalR.DisposeAsync();
         }
     }
-}
+}

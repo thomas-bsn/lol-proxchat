@@ -55,16 +55,17 @@ namespace LoLProximityChat.Core.Services
         }
 
         // ── Load model ─────────────────────────────────────────────────────────
-        public void LoadModel(string onnxPath, string labelMapPath, string localChampionName)
+        public void LoadModel(string onnxPath, string labelMapPath, string localChampionName, string localRawChampionName = "")
         {
             var json = File.ReadAllText(labelMapPath);
             var raw  = JsonSerializer.Deserialize<Dictionary<string, string>>(json)!;
             _labelMap = raw.ToDictionary(kv => int.Parse(kv.Key), kv => kv.Value);
 
-            foreach (var (idx, name) in _labelMap)
-                if (string.Equals(name, localChampionName, StringComparison.OrdinalIgnoreCase))
-                { _localClassIndex = idx; break; }
+            _localClassIndex = ChampionLabels.FindIndex(_labelMap, localChampionName, localRawChampionName);
+            if (_localClassIndex < 0)
+                Console.WriteLine($"[Tracker] Champion '{localChampionName}' absent des labels du modèle — classifieur désactivé");
 
+            _session?.Dispose();
             _session = new InferenceSession(onnxPath);
             Console.WriteLine($"[Tracker] Model loaded — champion={localChampionName} classIdx={_localClassIndex}");
         }
