@@ -28,6 +28,9 @@ namespace LoLProximityChat.WPF.Views
         private void OnToggleMute(object sender, RoutedEventArgs e)
             => (DataContext as MainViewModel)?.Audio.ToggleMicMute();
 
+        private void OnToggleTestMode(object sender, RoutedEventArgs e)
+            => (DataContext as MainViewModel)?.ToggleTestMode();
+
         private void OnReconnect(object sender, RoutedEventArgs e)
             => (DataContext as MainViewModel)?.Reconnect();
 
