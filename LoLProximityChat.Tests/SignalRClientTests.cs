@@ -33,4 +33,37 @@ public class SignalRClientTests
 
         Assert.Equal(("Bob", "bob_dc"), await joined.Task.WaitAsync(TimeSpan.FromSeconds(5)));
     }
+
+    [Fact]
+    public async Task Same_name_in_another_room_does_not_affect_the_player()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddSignalR();
+        builder.Services.AddSingleton<RoomService>();
+        await using var app = builder.Build();
+        app.MapHub<ProximityHub>("/proximity");
+        await app.StartAsync();
+        var url = app.Urls.First();
+
+        await using var alice   = new SignalRClient(url);
+        await using var bob     = new SignalRClient(url);
+        await using var mallory = new SignalRClient(url);
+        foreach (var c in new[] { alice, bob, mallory }) await c.ConnectAsync();
+        var aliceHearsBob = new TaskCompletionSource<float>(TaskCreationOptions.RunContinuationsAsynchronously); // ignore le 0 envoyé avant que Bob ait une position
+        alice.OnVolumesUpdated += v => { if (v.TryGetValue("Bob", out var vol) && vol > 0) aliceHearsBob.TrySetResult(vol); };
+        var malloryLeft = false;
+        alice.OnPlayerLeft += _ => malloryLeft = true;
+
+        await alice.JoinGameAsync("ROOM", "Alice", "alice_dc");
+        await bob.JoinGameAsync("ROOM", "Bob", "bob_dc");
+        await mallory.JoinGameAsync("OTHER", "Alice", "mallory_dc"); // même pseudo, autre room
+        await mallory.UpdatePositionAsync(0, 0);
+        await mallory.LeaveGameAsync();
+        await alice.UpdatePositionAsync(7400, 7400);
+        await bob.UpdatePositionAsync(7400, 7400);
+
+        Assert.Equal(1f, await aliceHearsBob.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.False(malloryLeft);
+    }
 }

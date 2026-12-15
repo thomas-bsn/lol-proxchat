@@ -160,12 +160,7 @@ namespace LoLProximityChat.WPF.ViewModels
             if (pos.HasValue && _currentGameId != "")
             {
                 Console.WriteLine($"[TRACK] X={pos.Value.x:F0} Y={pos.Value.y:F0}");
-                await _signalR.UpdatePositionAsync(
-                    _currentGameId,
-                    _localPlayerName,
-                    pos.Value.x,
-                    pos.Value.y
-                );
+                await _signalR.UpdatePositionAsync(pos.Value.x, pos.Value.y);
             }
         }
 
@@ -211,7 +206,7 @@ namespace LoLProximityChat.WPF.ViewModels
                 await _discord.SetUserVolumeAsync(userId, 1f);
 
             if (_currentGameId != "")
-                await _signalR.LeaveGameAsync(_currentGameId, _localPlayerName);
+                await _signalR.LeaveGameAsync();
 
             _currentGameId = "";
             _localPlayerName = "";

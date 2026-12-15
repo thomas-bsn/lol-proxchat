@@ -34,7 +34,7 @@ public class TestModeTests
         var run = TestMode.RunAsync(me, "Me", "me_dc", cts.Token);
 
         await fake.JoinGameAsync("TEST", "Fake", "fake_dc");
-        await fake.UpdatePositionAsync("TEST", "Fake", 7400, 7400);
+        await fake.UpdatePositionAsync(7400, 7400);
 
         Assert.Equal(1f, await heard.Task.WaitAsync(TimeSpan.FromSeconds(5)));
         cts.Cancel();
@@ -46,7 +46,7 @@ public class TestModeTests
     {
         public static int Calls;
         public Task JoinGame(string gameId, string playerName, string discordUsername) => Task.CompletedTask;
-        public Task UpdatePosition(string gameId, string playerName, float x, float y)
+        public Task UpdatePosition(float x, float y)
         {
             Interlocked.Increment(ref Calls);
             throw new HubException("boom");
