@@ -40,8 +40,7 @@ Console.WriteLine($"[OK] JoinGame envoyé → room {gameId}");
 // Démarre juste à côté du centre de la map (position du mode test du client)
 float x = 7227f, y = 7400;
 
-Console.WriteLine("Entée pour bouger, Q pour quitter");
-Console.WriteLine("Commandes : +/- (x ±500), M (centre/proche), F (loin, hors range), Q (quitter)");
+Console.WriteLine("Commandes : R (rapprocher de 500), E (éloigner de 500), M (centre/proche), F (loin, hors range), Q (quitter)");
 
 var cts = new CancellationTokenSource();
 
@@ -61,8 +60,8 @@ while (true)
     var key = Console.ReadKey(intercept: true).Key;
     switch (key)
     {
-        case ConsoleKey.OemPlus: x += 500; break;
-        case ConsoleKey.OemMinus: x -= 500; break;
+        case ConsoleKey.R: (x, y) = FakePlayerArgs.Step(x, y, 7400, 7400, -500); break;
+        case ConsoleKey.E: (x, y) = FakePlayerArgs.Step(x, y, 7400, 7400, 500); break;
         case ConsoleKey.M: x = 7400; y = 7400; Console.WriteLine("\n[MOVE] Centre de la map (même position que le mode test)"); break;
         case ConsoleKey.F: x = 4000;  y = 4000; Console.WriteLine("\n[MOVE] Far (hors range)"); break;
         case ConsoleKey.Q:

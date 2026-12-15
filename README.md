@@ -79,7 +79,7 @@ dotnet run -- --discord <their Discord username>
 | `--name <LoL name>` | `FakePlayer#TEST` |
 | `--discord <Discord username>` | empty |
 
-It starts at (7227, 7400), next to the test-mode position. Keys: `+` / `-` move x by ±500, `M` back to the center, `F` far away (out of range), `Q` quit. Volumes received from the server are printed.
+It starts at (7227, 7400), next to the test-mode position. Keys: `R` / `E` move 500 units closer to / farther from the test-mode position, `M` back to the center, `F` far away (out of range), `Q` quit. Volumes received from the server are printed.
 
 To hear a volume change, `--discord` must be the username of someone in your current Discord voice channel, and both sides must use the same `--server` and room. Volume falls linearly to 0 at 3500 units.
 

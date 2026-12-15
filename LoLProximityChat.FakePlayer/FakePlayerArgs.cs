@@ -21,4 +21,13 @@ public record FakePlayerArgs(string ServerUrl, string Room, string Name, string 
         }
         return a;
     }
+
+    // Avance (step > 0 éloigne, step < 0 rapproche) en ligne droite par rapport au centre (cx, cy), sans le dépasser.
+    public static (float x, float y) Step(float x, float y, float cx, float cy, float step)
+    {
+        float dx = x - cx, dy = y - cy, d = MathF.Sqrt(dx * dx + dy * dy);
+        var (ux, uy) = d < 0.001f ? (-1f, 0f) : (dx / d, dy / d); // au centre : on s'éloigne vers la gauche
+        float nd = Math.Max(0, d + step);
+        return (cx + ux * nd, cy + uy * nd);
+    }
 }
