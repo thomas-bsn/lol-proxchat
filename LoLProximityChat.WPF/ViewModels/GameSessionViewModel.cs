@@ -88,15 +88,44 @@ namespace LoLProximityChat.WPF.ViewModels
             };
         }
 
+        private async Task EnsureConnectedAsync()
+        {
+            if (_isConnected) return;
+            _isConnected = true;
+            await _signalR.ConnectAsync();
+            await _discord.ConnectAsync();
+            await Task.Delay(500);
+        }
+
+        private CancellationTokenSource? _testCts;
+        private Task _testRun = Task.CompletedTask;
+        public bool IsTestMode => _testCts != null;
+
+        public async Task StartTestModeAsync()
+        {
+            if (_testCts != null || _currentGameId != "") return;
+            await EnsureConnectedAsync();
+
+            _localPlayerName = _config.MyDiscordUsername != "" ? _config.MyDiscordUsername : Environment.UserName;
+            _currentGameId = TestMode.Room;
+            _testCts = new CancellationTokenSource();
+            _testRun = TestMode.RunAsync(_signalR, _localPlayerName, _config.MyDiscordUsername, _testCts.Token);
+        }
+
+        public async Task StopTestModeAsync()
+        {
+            var cts = _testCts;
+            if (cts == null) return;
+            _testCts = null;
+            cts.Cancel();
+            await _testRun;
+            cts.Dispose();
+            await OnGameEndedAsync(); // remet les volumes Discord à 100 % et quitte la room TEST
+        }
+
         public async Task OnStateAsync(GameState state)
         {
-            if (!_isConnected)
-            {
-                _isConnected = true;
-                await _signalR.ConnectAsync();
-                await _discord.ConnectAsync();
-                await Task.Delay(500);
-            }
+            await EnsureConnectedAsync();
 
             var gameId = _currentGameId == "" ? GameRoom.TryGetGameId(state.Players, state.LocalPlayerName) : null;
             if (gameId != null)

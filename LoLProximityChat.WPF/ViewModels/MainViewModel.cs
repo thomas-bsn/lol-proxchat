@@ -40,6 +40,28 @@ namespace LoLProximityChat.WPF.ViewModels
             IsReconnecting = false;
         }
 
+        public string TestModeText => Session.IsTestMode ? "■ Stop test" : "🧪 Mode test";
+
+        private bool _isTogglingTestMode;
+        public async void ToggleTestMode()
+        {
+            if (_isTogglingTestMode || IsInGame) return;
+            _isTogglingTestMode = true;
+            if (Session.IsTestMode)
+            {
+                await Session.StopTestModeAsync();
+                StatusText = "En attente d'une game...";
+            }
+            else
+            {
+                await Session.StartTestModeAsync();
+                if (Session.IsTestMode)
+                    StatusText = $"Mode test · room {TestMode.Room}";
+            }
+            _isTogglingTestMode = false;
+            OnPropertyChanged(nameof(TestModeText));
+        }
+
         private bool _isInGame;
         public bool IsInGame
         {
@@ -98,6 +120,12 @@ namespace LoLProximityChat.WPF.ViewModels
         private async void OnStateChanged(GameState state)
         {
             if (!state.IsInGame) return;
+            if (Session.IsTestMode)
+            {
+                // une vraie game démarre : on coupe le mode test avant de rejoindre sa room
+                await Session.StopTestModeAsync();
+                OnPropertyChanged(nameof(TestModeText));
+            }
             await Session.OnStateAsync(state);
             if (Session.CurrentGameId != "")
                 StatusText = $"Game en cours · room {Session.CurrentGameId}";

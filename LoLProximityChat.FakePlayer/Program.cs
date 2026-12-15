@@ -1,9 +1,18 @@
 ﻿using Microsoft.AspNetCore.SignalR.Client;
 
-var serverUrl = "http://localhost:5128/proximity";
-var gameId    = "A84FC360"; // <- même valeur à mettre dans ton vrai client
-var playerName = "FakePlayer#TEST";
-var discordUsername = "sz_kayr"; // un nom visible dans tes logs VoiceMembers
+FakePlayerArgs opts;
+try { opts = FakePlayerArgs.Parse(args); }
+catch (ArgumentException ex)
+{
+    Console.WriteLine(ex.Message);
+    Console.WriteLine(FakePlayerArgs.Usage);
+    return 1;
+}
+
+var serverUrl       = $"{opts.ServerUrl}/proximity";
+var gameId          = opts.Room;
+var playerName      = opts.Name;
+var discordUsername = opts.Discord; // doit être dans ton vocal Discord pour que son volume varie
 
 var connection = new HubConnectionBuilder()
     .WithUrl(serverUrl)
@@ -23,16 +32,16 @@ connection.On<string>("PlayerLeft", name =>
     Console.WriteLine($"[EVENT] PlayerLeft: {name}"));
 
 await connection.StartAsync();
-Console.WriteLine($"[OK] Connecté — connectionId={connection.ConnectionId}");
+Console.WriteLine($"[OK] Connecté à {serverUrl} — connectionId={connection.ConnectionId}");
 
 await connection.InvokeAsync("JoinGame", gameId, playerName, discordUsername);
 Console.WriteLine($"[OK] JoinGame envoyé → room {gameId}");
 
-// Positions à tester — modifie x/y pour simuler différentes distances
+// Démarre juste à côté du centre de la map (position du mode test du client)
 float x = 7227f, y = 7400;
 
 Console.WriteLine("Entée pour bouger, Q pour quitter");
-Console.WriteLine("Commandes : +/- (x), */_ (y), M (midlane), F (far), Q (quit)");
+Console.WriteLine("Commandes : +/- (x ±500), M (centre/proche), F (loin, hors range), Q (quitter)");
 
 var cts = new CancellationTokenSource();
 
@@ -54,13 +63,13 @@ while (true)
     {
         case ConsoleKey.OemPlus: x += 500; break;
         case ConsoleKey.OemMinus: x -= 500; break;
-        case ConsoleKey.M: x = 10312; y = 1619; Console.WriteLine("\n[MOVE] Midlane (même position que toi)"); break;
+        case ConsoleKey.M: x = 7400; y = 7400; Console.WriteLine("\n[MOVE] Centre de la map (même position que le mode test)"); break;
         case ConsoleKey.F: x = 4000;  y = 4000; Console.WriteLine("\n[MOVE] Far (hors range)"); break;
         case ConsoleKey.Q:
             cts.Cancel();
             await connection.InvokeAsync("LeaveGame", gameId, playerName);
             await connection.StopAsync();
             Console.WriteLine("\n[OK] Déconnecté");
-            return;
+            return 0;
     }
 }

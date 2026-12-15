@@ -34,6 +34,7 @@
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
             <TextBlock Text="LoL Proximity Chat" FontSize="20" FontWeight="Bold"
@@ -48,6 +49,12 @@
                     Background="Transparent" Foreground="#888"
                     BorderThickness="0" FontFamily="Segoe UI" FontSize="12"
                     Cursor="Hand" Click="OnOpenCalibration"/>
+
+            <Button Grid.Column="3" Content="{Binding TestModeText}"
+                    Background="Transparent" Foreground="#888"
+                    BorderThickness="0" FontFamily="Segoe UI" FontSize="12"
+                    Cursor="Hand" Click="OnToggleTestMode" Margin="8,0,0,0"
+                    IsEnabled="{Binding IsInGame, Converter={StaticResource InverseBool}}"/>
         </Grid>
 
         <!-- Indicateurs -->
