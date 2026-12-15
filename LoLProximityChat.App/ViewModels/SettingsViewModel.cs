@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LoLProximityChat.Core.Models;
+using LoLProximityChat.Core.Services;
 
 namespace LoLProximityChat.App.ViewModels
 {
@@ -19,6 +20,14 @@ namespace LoLProximityChat.App.ViewModels
             OnPropertyChanged(nameof(IsLinked));
             Linked?.Invoke();
         }
+
+        [ObservableProperty] private string _minimapStatus = DescribeMinimap();
+        public void RefreshMinimap() => MinimapStatus = DescribeMinimap();
+
+        private static string DescribeMinimap()
+            => AppConfig.Load().MinimapManual ? "Calibrated by hand"
+             : MinimapLayout.Load() is { } found ? $"From League: {found.Describe()}"
+             : $"League settings not found, using {MinimapLayout.Default.Describe()}";
 
         [ObservableProperty] private string _serverUrl = AppConfig.Load().ServerUrl;
         [ObservableProperty] private string _serverStatus = "";

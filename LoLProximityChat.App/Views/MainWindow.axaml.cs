@@ -32,6 +32,7 @@ namespace LoLProximityChat.App.Views
         private void OnRecalibrate(object? sender, RoutedEventArgs e)
         {
             var overlay = new CalibrationOverlay();
+            overlay.Closed += (_, _) => _vm.Settings.RefreshMinimap();
             var lol = System.Diagnostics.Process.GetProcessesByName("League of Legends").FirstOrDefault();
             if (lol != null)
             {

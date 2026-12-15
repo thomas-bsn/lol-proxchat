@@ -212,9 +212,9 @@
 
                         <!-- Restore volumes comes with #19 -->
 
-                        <Grid ColumnDefinitions="140,*,Auto">
+                        <Grid ColumnDefinitions="140,*,Auto" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel">
                             <TextBlock Text="Minimap" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="1" Classes="secondary" Text="Capture area over League's minimap" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding MinimapStatus}" VerticalAlignment="Center"/>
                             <Button Grid.Column="2" Content="Recalibrate" Click="OnRecalibrate"/>
                         </Grid>
 

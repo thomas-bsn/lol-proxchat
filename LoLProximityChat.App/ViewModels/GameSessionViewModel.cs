@@ -163,6 +163,10 @@ namespace LoLProximityChat.App.ViewModels
 
                 await _signalR.JoinGameAsync(_currentGameId, _localPlayerName, MyDiscordUsername);
 
+                // League's window and settings are only known once the game runs
+                var (x, y, size) = AppConfig.Load().MinimapRegion();
+                _tracker.SetRegion(x, y, size);
+
                 _tracker.LoadModel(
                     System.IO.Path.Combine(AppContext.BaseDirectory, "Core", "Models", "champion_classifier.onnx"),
                     System.IO.Path.Combine(AppContext.BaseDirectory, "Core", "Models", "champion_labels.json"),
