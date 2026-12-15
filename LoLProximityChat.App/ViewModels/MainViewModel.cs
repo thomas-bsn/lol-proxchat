@@ -8,7 +8,7 @@ using LoLProximityChat.Core.Services;
 namespace LoLProximityChat.App.ViewModels
 {
     // Splash art comes with #20; until then the card shows a team-tinted placeholder.
-    public record PlayerCard(string ChampionName, string SummonerName, bool IsDead, bool IsLocal);
+    public record PlayerCard(string ChampionName, string SummonerName, bool IsDead, bool IsLocal, bool IsTalking);
 
     public partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
@@ -103,6 +103,7 @@ namespace LoLProximityChat.App.ViewModels
         {
             Session = new GameSessionViewModel(_signalR);
             Session.DiscordLinkChanged += Refresh;
+            Session.TalkingChanged += () => { if (_lolInGame && _lastState is { } s) UpdateCards(s); };
 
             _poller.OnGameStarted  += () => Dispatcher.UIThread.Post(() => { _lolInGame = true; Refresh(); });
             _poller.OnGameEnded    += () => Dispatcher.UIThread.Post(OnGameEnded);
@@ -242,12 +243,16 @@ namespace LoLProximityChat.App.ViewModels
             finally { _handlingState = false; }
         }
 
+        private GameState? _lastState;
+
         private void UpdateCards(GameState state)
         {
+            _lastState = state;
             var myTeam = state.LocalPlayer?.Team ?? "ORDER";
             List<PlayerCard> Cards(bool mine) => state.Players
                 .Where(p => (p.Team == myTeam) == mine)
-                .Select(p => new PlayerCard(p.ChampionName, p.Name, p.IsDead, p.IsLocalPlayer))
+                // Talking on allies only: on an enemy it would reveal a player hidden in the fog of war
+                .Select(p => new PlayerCard(p.ChampionName, p.Name, p.IsDead, p.IsLocalPlayer, mine && Session.IsTalking(p.Name)))
                 .ToList();
 
             var allies  = Cards(true);

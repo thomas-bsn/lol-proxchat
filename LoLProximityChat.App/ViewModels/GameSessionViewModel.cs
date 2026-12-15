@@ -45,6 +45,11 @@ namespace LoLProximityChat.App.ViewModels
         // Discord usernames of the players in our room: they have Rift Voice
         public IEnumerable<string> RoomDiscordNames => _discordMapping.Values;
 
+        // Discord says this LoL player is talking (callers show it for allies only). Event on the UI thread.
+        public bool IsTalking(string lolName)
+            => _discordMapping.TryGetValue(lolName, out var name) && _discord.FindVoiceUserId(name) is { } id && _discord.IsSpeaking(id);
+        public event Action? TalkingChanged;
+
         // Proximity off: volumes go back to normal and server updates are ignored
         private bool _proximityEnabled = true;
         public bool ProximityEnabled
@@ -59,7 +64,6 @@ namespace LoLProximityChat.App.ViewModels
 
         // Diagnostic: last seen states
         private (float x, float y)? _lastPos;
-        private Dictionary<string, float> _lastVolumes = new();
 
         public GameSessionViewModel(SignalRClient signalR)
         {
@@ -81,12 +85,12 @@ namespace LoLProximityChat.App.ViewModels
             );
 
             _discord.OnVoiceMembersChanged += members => InVoiceChannel = members.Count > 0;
+            _discord.OnSpeakingChanged += (_, _) => Dispatcher.UIThread.Post(() => TalkingChanged?.Invoke());
 
             _signalR.OnDiscordMapping += mapping => _discordMapping = mapping;
 
             _signalR.OnVolumesUpdated += async volumes =>
             {
-                _lastVolumes = volumes;
                 if (!_proximityEnabled) return;
                 foreach (var (lolName, volume) in volumes)
                 {
@@ -257,15 +261,14 @@ namespace LoLProximityChat.App.ViewModels
                 sb.AppendLine($"Voice: {(_discord.VoiceMembers.Count == 0 ? "no members" : string.Join(", ", _discord.VoiceMembers.Keys))}");
                 sb.AppendLine($"Proximity: {(_proximityEnabled ? "on" : "off")}");
 
-                var players = _discordMapping.Keys.Union(_lastVolumes.Keys).Where(n => n != _localPlayerName);
+                var players = _discordMapping.Keys.Where(n => n != _localPlayerName); // no per-player volume: it would show enemy distance
                 foreach (var name in players)
                 {
                     var discordName = _discordMapping.GetValueOrDefault(name, "");
                     var voice = discordName == "" ? "no Discord"
                               : _discord.FindVoiceUserId(discordName) != null ? $"{discordName} found in voice"
                               : $"{discordName} not in voice";
-                    var vol = _lastVolumes.TryGetValue(name, out var v) ? $"{v * 100:F0} %" : "—";
-                    sb.AppendLine($"  {name}: volume {vol} · {voice}");
+                    sb.AppendLine($"  {name}: {voice}");
                 }
                 return sb.ToString().TrimEnd();
             }
