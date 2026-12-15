@@ -54,24 +54,27 @@ namespace LoLProximityChat.WPF.ViewModels
                     await _discord.SetUserVolumeAsync(userId, volume);
                 }
 
-                _audioVm.UpdateVolumes(volumes);
+                App.Current.Dispatcher.Invoke(() => _audioVm.UpdateVolumes(volumes));
             };
 
             _signalR.OnPlayerJoined += (playerName, _) =>
             {
                 if (playerName != _localPlayerName)
-                    _audioVm.AddPlayer(playerName);
+                    App.Current.Dispatcher.Invoke(() => _audioVm.AddPlayer(playerName));
             };
 
             _signalR.OnExistingPlayers += players =>
             {
-                foreach (var name in players)
-                    if (name != _localPlayerName)
-                        _audioVm.AddPlayer(name);
+                App.Current.Dispatcher.Invoke(() =>
+                {
+                    foreach (var name in players)
+                        if (name != _localPlayerName)
+                            _audioVm.AddPlayer(name);
+                });
             };
 
             _signalR.OnPlayerLeft += playerName =>
-                _audioVm.RemovePlayer(playerName);
+                App.Current.Dispatcher.Invoke(() => _audioVm.RemovePlayer(playerName));
 
             _signalR.OnConnectionChanged += connected =>
                 OnServerConnectionChanged?.Invoke(connected);
@@ -106,8 +109,8 @@ namespace LoLProximityChat.WPF.ViewModels
 
                 // 🔥 Load ONNX model ici
                 _tracker.LoadModel(
-                    "Core/Models/champion_classifier.onnx",
-                    "Core/Models/champion_labels.json",
+                    System.IO.Path.Combine(AppContext.BaseDirectory, "Core", "Models", "champion_classifier.onnx"),
+                    System.IO.Path.Combine(AppContext.BaseDirectory, "Core", "Models", "champion_labels.json"),
                     state.LocalPlayer.ChampionName
                 );
             }
