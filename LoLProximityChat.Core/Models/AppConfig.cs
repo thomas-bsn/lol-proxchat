@@ -1,4 +1,7 @@
-﻿using System.Text.Json;
+﻿using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using LoLProximityChat.Core.Services;
 
 namespace LoLProximityChat.Core.Models
@@ -10,7 +13,20 @@ namespace LoLProximityChat.Core.Models
         public int    MinimapSize      { get; set; }
         public bool   MinimapManual    { get; set; } // Recalibrate saved: X/Y/Size win over League's settings
         public string ServerUrl        { get; set; } = "https://lol-proxchat-production.up.railway.app";
-        public string DiscordAccessToken { get; set; } = ""; // linked Discord account ("" = not linked)
+        // Linked Discord account's token ("" = not linked), stored encrypted for the current Windows user (DPAPI)
+        public string DiscordTokenProtected { get; set; } = "";
+        [JsonIgnore]
+        public string DiscordAccessToken
+        {
+            get
+            {
+                if (DiscordTokenProtected == "") return "";
+                try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(DiscordTokenProtected), null, DataProtectionScope.CurrentUser)); }
+                catch (Exception ex) when (ex is CryptographicException or FormatException) { return ""; } // other user or machine: link again
+            }
+            set => DiscordTokenProtected = value == "" ? ""
+                : Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(value), null, DataProtectionScope.CurrentUser));
+        }
         public string DiscordClientId { get; set; } = "989513523359006800";
         public bool   RestoreVolumes  { get; set; } = true; // after a game, give friends back their own Discord volume
         public string Language        { get; set; } = AppLanguage.Default; // UI language: "en" or "fr"
@@ -26,7 +42,14 @@ namespace LoLProximityChat.Core.Models
                 if (File.Exists(ConfigPath))
                 {
                     var json = File.ReadAllText(ConfigPath);
-                    return JsonSerializer.Deserialize<AppConfig>(json) ?? Default();
+                    var config = JsonSerializer.Deserialize<AppConfig>(json) ?? Default();
+                    // saved before #22 (no MinimapManual): a region other than the default was calibrated by hand, keep it
+                    if (!json.Contains("\"MinimapManual\""))
+                    {
+                        var d = Default();
+                        config.MinimapManual = (config.MinimapX, config.MinimapY, config.MinimapSize) != (d.MinimapX, d.MinimapY, d.MinimapSize);
+                    }
+                    return config;
                 }
             }
             catch { }

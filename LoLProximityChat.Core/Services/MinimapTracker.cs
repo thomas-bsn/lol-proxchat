@@ -78,8 +78,7 @@ namespace LoLProximityChat.Core.Services
             if (_localClassIndex < 0)
                 Console.WriteLine($"[Tracker] Champion '{localChampionName}' absent des labels du modèle — classifieur désactivé");
 
-            _session?.Dispose();
-            _session = new InferenceSession(onnxPath);
+            _session ??= new InferenceSession(onnxPath); // same model every game: only the champion index changes
             Console.WriteLine($"[Tracker] Model loaded — champion={localChampionName} classIdx={_localClassIndex}");
         }
 

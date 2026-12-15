@@ -140,6 +140,11 @@ namespace LoLProximityChat.App.ViewModels
                 TestMode:          Session.IsTestMode));
             Screen  = screen;
             Problem = problem;
+            if (IsFirstLaunch)
+            {
+                var art = FirstLaunchChampions.Select(c => Art(CardArt.SplashUrls(c, 0))).ToArray();
+                if (!art.SequenceEqual(FirstLaunchArt)) FirstLaunchArt = art;
+            }
             OnPropertyChanged(nameof(ProblemCause)); // the server error text can change without the problem changing
             OnPropertyChanged(nameof(LocalPlayerName));
 
@@ -279,12 +284,13 @@ namespace LoLProximityChat.App.ViewModels
         private readonly Dictionary<string, Bitmap?> _artBitmaps = new();
 
         // null until the download ends: cards are rebuilt on every Live API tick, which picks it up.
-        // shortcut: a failed download is not retried until the app restarts, retry on game start if it bites.
         private Bitmap? Art(IReadOnlyList<string> urls)
         {
             if (urls.Count == 0) return null;
             if (!_artFetches.TryGetValue(urls[0], out var fetch))
                 _artFetches[urls[0]] = fetch = CardArt.FetchAsync(urls, ArtCacheDir, ArtHttp);
+            if (fetch.IsCompleted && !(fetch.IsCompletedSuccessfully && fetch.Result != null))
+                _artFetches[urls[0]] = FetchLaterAsync(urls); // offline or Data Dragon down: try again in 30 s
             if (!fetch.IsCompletedSuccessfully || fetch.Result is not { } path) return null;
             if (!_artBitmaps.TryGetValue(path, out var bitmap))
             {
@@ -294,6 +300,16 @@ namespace LoLProximityChat.App.ViewModels
             }
             return bitmap;
         }
+
+        private static async Task<string?> FetchLaterAsync(IReadOnlyList<string> urls)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(30));
+            return await CardArt.FetchAsync(urls, ArtCacheDir, ArtHttp);
+        }
+
+        // First launch background (design #11): loading art of a few champions, tinted tiles until downloaded
+        private static readonly string[] FirstLaunchChampions = ["Ahri", "Jinx", "Yasuo", "Lux", "Thresh", "Ekko", "Garen", "Vi", "Leona", "Ezreal"];
+        [ObservableProperty] private Bitmap?[] _firstLaunchArt = new Bitmap?[10];
 
         public async ValueTask DisposeAsync()
         {

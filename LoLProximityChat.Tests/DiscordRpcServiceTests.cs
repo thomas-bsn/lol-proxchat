@@ -272,6 +272,25 @@ public class DiscordRpcServiceTests
         Assert.Contains("\"user_id\":\"7\"", sent);
         Assert.Contains($"\"volume\":{expected}", sent);
     }
+
+    [Fact]
+    public async Task Unchanged_volumes_are_not_resent_and_concurrent_updates_keep_their_order()
+    {
+        using var discord = NewFakeDiscord();
+        using var rpc = new DiscordRpcService("client", "http://127.0.0.1:1", "token");
+        await ConnectToFakeAsync(rpc, discord);
+        await rpc.HandleMessageAsync("""{"cmd":"AUTHENTICATE","data":{"user":{"id":"1","username":"me","avatar":null}}}""");
+        await ReadFrameAsync(discord); // SUBSCRIBE VOICE_CHANNEL_SELECT
+        await ReadFrameAsync(discord); // GET_SELECTED_VOICE_CHANNEL
+
+        // fired without awaiting, like the SignalR handler does
+        var updates = new[] { 0.3f, 0.3f, 0.3f, 0.5f }.Select(v => rpc.SetUserVolumeAsync("7", v)).ToList();
+        await Task.WhenAll(updates);
+
+        Assert.Contains("\"volume\":30", await ReadFrameAsync(discord));
+        Assert.Contains("\"volume\":50", await ReadFrameAsync(discord));
+    }
+
     [Fact]
     public async Task Joining_a_channel_subscribes_to_who_is_speaking_in_it()
     {
