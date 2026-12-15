@@ -38,6 +38,7 @@ namespace LoLProximityChat.WPF.ViewModels
             IsReconnecting = true;
             await Session.ReconnectAsync();
             IsReconnecting = false;
+            OnPropertyChanged(nameof(TestModeText));
         }
 
         public string TestModeText => Session.IsTestMode ? "■ Stop test" : "🧪 Mode test";

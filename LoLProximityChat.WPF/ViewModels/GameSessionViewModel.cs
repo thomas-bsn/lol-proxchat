@@ -196,6 +196,7 @@ namespace LoLProximityChat.WPF.ViewModels
 
         public async Task ReconnectAsync()
         {
+            await StopTestModeAsync(); // sinon la boucle test continue d'envoyer des positions dans TEST
             _isConnected = false;
             _currentGameId = "";
             _localPlayerName = "";
@@ -208,7 +209,8 @@ namespace LoLProximityChat.WPF.ViewModels
             foreach (var (_, userId) in _discord.VoiceMembers)
                 await _discord.SetUserVolumeAsync(userId, 1f);
 
-            await _signalR.LeaveGameAsync(_currentGameId, _localPlayerName);
+            if (_currentGameId != "")
+                await _signalR.LeaveGameAsync(_currentGameId, _localPlayerName);
 
             _currentGameId = "";
             _localPlayerName = "";
