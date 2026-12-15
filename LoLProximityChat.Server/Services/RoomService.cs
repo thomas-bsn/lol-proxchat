@@ -2,7 +2,7 @@
 {
     public class RoomService
     {
-        private readonly Dictionary<string, Dictionary<string, (float x, float y)>> _rooms          = new();
+        private readonly Dictionary<string, Dictionary<string, (float x, float y)?>> _rooms          = new();
         private readonly Dictionary<string, string> _connectionToPlayer   = new();
         private readonly Dictionary<string, string> _playerToConnection   = new();
         private readonly Dictionary<string, string> _connectionToGame     = new();
@@ -19,7 +19,7 @@
                 _playerToConnection[playerName]    = connectionId;
                 _connectionToGame[connectionId]    = gameId;
                 _playerToDiscord[playerName]       = discordUsername; // NOUVEAU
-                _rooms[gameId][playerName]         = (0f, 0f);
+                _rooms[gameId][playerName]         = null; // pas de position tant que le client n'en a pas envoyé
             }
         }
 
@@ -100,7 +100,8 @@
             lock (_lock)
             {
                 if (!_rooms.TryGetValue(gameId, out var room)) return new();
-                positions   = new(room);
+                // un joueur sans position reçue n'entend ni n'est entendu
+                positions   = room.Where(p => p.Value.HasValue).ToDictionary(p => p.Key, p => p.Value!.Value);
                 connections = new(_playerToConnection);
             }
 
