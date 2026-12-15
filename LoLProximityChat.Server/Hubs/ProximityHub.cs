@@ -3,75 +3,67 @@ using Microsoft.AspNetCore.SignalR;
 
 namespace LoLProximityChat.Server.Hubs
 {
+    // L'identité (room + pseudo) est fixée par JoinGame et dérivée ensuite de Context.ConnectionId :
+    // un client ne peut ni déplacer ni sortir un autre joueur.
     public class ProximityHub : Hub
     {
         private readonly RoomService _rooms;
+        private readonly ILogger<ProximityHub> _logger;
 
-        public ProximityHub(RoomService rooms)
+        public ProximityHub(RoomService rooms, ILogger<ProximityHub> logger)
         {
-            _rooms = rooms;
+            _rooms  = rooms;
+            _logger = logger;
         }
 
         public async Task JoinGame(string gameId, string playerName, string discordUsername)
         {
-            var existing       = _rooms.GetPlayerNames(gameId);
-            var discordMapping = _rooms.GetDiscordMapping(gameId);
+            if (string.IsNullOrWhiteSpace(gameId) || string.IsNullOrWhiteSpace(playerName))
+                throw new HubException("gameId et playerName sont requis");
+
+            await LeaveGame(); // rejoindre une autre room quitte la précédente
+
+            var existing = _rooms.GetPlayerNames(gameId);
 
             await Groups.AddToGroupAsync(Context.ConnectionId, gameId);
-            _rooms.AddPlayer(Context.ConnectionId, playerName, gameId, discordUsername);
+            _rooms.AddPlayer(Context.ConnectionId, playerName, gameId, discordUsername ?? "");
 
             // Notifie les autres
             await Clients.OthersInGroup(gameId).SendAsync("PlayerJoined", playerName, discordUsername);
 
-            // Envoie au nouveau : joueurs présents + leur mapping Discord
+            // Envoie au nouveau les joueurs présents, puis à tout le monde le mapping Discord à jour
             await Clients.Caller.SendAsync("ExistingPlayers", existing);
-            await Clients.Caller.SendAsync("DiscordMapping", discordMapping);
+            await Clients.Group(gameId).SendAsync("DiscordMapping", _rooms.GetDiscordMapping(gameId));
 
-            // Envoie à tout le monde le mapping mis à jour (le nouveau vient d'arriver)
-            var fullMapping = _rooms.GetDiscordMapping(gameId);
-            await Clients.Group(gameId).SendAsync("DiscordMapping", fullMapping);
-
-            Console.WriteLine($"[JOIN] {playerName} ({discordUsername}) → room {gameId} | déjà présents : {string.Join(", ", existing)}");
+            _logger.LogInformation("[JOIN] {Player} → room {GameId} | déjà présents : {Existing}",
+                playerName, gameId, string.Join(", ", existing));
         }
 
-        public async Task UpdatePosition(string gameId, string playerName, float x, float y)
+        public async Task UpdatePosition(float x, float y)
         {
-            _rooms.UpdatePosition(gameId, playerName, x, y);
+            var gameId = _rooms.UpdatePosition(Context.ConnectionId, x, y);
+            if (gameId is null) return; // pas encore rejoint
 
             var volumeMap = _rooms.ComputeVolumes(gameId);
             foreach (var (_, (connId, volumes)) in volumeMap)
                 await Clients.Client(connId).SendAsync("VolumesUpdated", volumes);
         }
 
-        public async Task SendAudio(string gameId, string playerName, byte[] audioData)
+        public async Task LeaveGame()
         {
-            await Clients.OthersInGroup(gameId).SendAsync("ReceiveAudio", playerName, audioData);
-        }
-
-        public async Task RegisterEndpoint(string gameId, string playerName, string ip, int port)
-        {
-            await Clients.Group(gameId).SendAsync("PeerEndpoint", playerName, ip, port);
-        }
-
-        public async Task LeaveGame(string gameId, string playerName)
-        {
+            if (_rooms.RemovePlayer(Context.ConnectionId) is not (string gameId, string playerName)) return;
             await Groups.RemoveFromGroupAsync(Context.ConnectionId, gameId);
-            _rooms.RemovePlayer(Context.ConnectionId);
             await Clients.Group(gameId).SendAsync("PlayerLeft", playerName);
-            Console.WriteLine($"[LEAVE] {playerName} ← room {gameId}");
+            _logger.LogInformation("[LEAVE] {Player} ← room {GameId}", playerName, gameId);
         }
 
         public override async Task OnDisconnectedAsync(Exception? exception)
         {
-            var playerName = _rooms.GetPlayerName(Context.ConnectionId);
-            var gameId     = _rooms.GetGameId(Context.ConnectionId);
-
-            _rooms.RemovePlayer(Context.ConnectionId);
-
-            if (playerName != null && gameId != null)
+            if (_rooms.RemovePlayer(Context.ConnectionId) is (string gameId, string playerName))
+            {
                 await Clients.Group(gameId).SendAsync("PlayerLeft", playerName);
-
-            Console.WriteLine($"[DISCONNECT] {playerName ?? Context.ConnectionId}");
+                _logger.LogInformation("[DISCONNECT] {Player} ← room {GameId}", playerName, gameId);
+            }
             await base.OnDisconnectedAsync(exception);
         }
     }

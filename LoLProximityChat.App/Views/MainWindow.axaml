@@ -1,0 +1,268 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:LoLProximityChat.App.ViewModels"
+        xmlns:l="using:LoLProximityChat.App.Localization"
+        xmlns:core="using:LoLProximityChat.Core.Services"
+        x:Class="LoLProximityChat.App.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Title="Rift Voice" Width="1000" Height="760" MinWidth="820" MinHeight="620"
+        Icon="avares://RiftVoice/Assets/icon.ico">
+
+    <Window.Resources>
+        <!-- One player card. Each team list sets TeamBrush, the tinted placeholder under the splash art. -->
+        <DataTemplate x:Key="PlayerCardTemplate" x:DataType="vm:PlayerCard">
+            <Border Classes="surface" Classes.dead="{Binding IsDead}" Classes.local="{Binding IsLocal}"
+                    Padding="0" Margin="6" ClipToBounds="True" BorderThickness="2" BorderBrush="Transparent">
+                <Border.Styles>
+                    <Style Selector="Border.dead"><Setter Property="Opacity" Value="0.4"/></Style>
+                    <Style Selector="Border.local"><Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/></Style>
+                </Border.Styles>
+                <StackPanel>
+                    <Panel Height="150">
+                        <Rectangle Fill="{DynamicResource TeamBrush}" Opacity="0.35"/>
+                        <!-- Loading art is portrait: full width, cropped from the top so faces stay in view -->
+                        <StackPanel ClipToBounds="True">
+                            <Image Source="{Binding Splash}" Stretch="Uniform"/>
+                        </StackPanel>
+                        <Rectangle>
+                            <Rectangle.Fill>
+                                <LinearGradientBrush StartPoint="0%,40%" EndPoint="0%,100%">
+                                    <GradientStop Offset="0" Color="#000F1116"/>
+                                    <GradientStop Offset="1" Color="#FF1C1F27"/>
+                                </LinearGradientBrush>
+                            </Rectangle.Fill>
+                        </Rectangle>
+                        <TextBlock Classes="h2" Text="{Binding ChampionName}" VerticalAlignment="Bottom"
+                                   Margin="10,0,10,4" TextTrimming="CharacterEllipsis"/>
+                        <!-- IsTalking is only ever true on ally cards (#13) -->
+                        <Border IsVisible="{Binding IsTalking}" Background="{StaticResource AccentBrush}" CornerRadius="4"
+                                Padding="6,2" Margin="8" HorizontalAlignment="Right" VerticalAlignment="Top">
+                            <TextBlock Text="{l:Tr Talking}" FontSize="11" FontWeight="SemiBold" Foreground="#0F1116"/>
+                        </Border>
+                    </Panel>
+                    <Grid ColumnDefinitions="Auto,*" Margin="10,0,10,10">
+                        <Border Width="20" Height="20" CornerRadius="10" ClipToBounds="True" Margin="0,0,6,0"
+                                IsVisible="{Binding Avatar, Converter={x:Static ObjectConverters.IsNotNull}}">
+                            <Image Source="{Binding Avatar}" Stretch="UniformToFill"/>
+                        </Border>
+                        <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding SummonerName}" FontSize="12"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+
+        <!-- A test-mode card: only a name -->
+        <DataTemplate x:Key="NameCardTemplate" x:DataType="x:String">
+            <Border Classes="surface" Margin="6" Padding="0" ClipToBounds="True">
+                <StackPanel>
+                    <Rectangle Height="110" Fill="{StaticResource AllyBrush}" Opacity="0.35"/>
+                    <TextBlock Classes="h2" Text="{Binding}" Margin="10,6,10,10" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid RowDefinitions="Auto,*">
+        <!-- Top bar -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="24,16,16,0">
+            <TextBlock Classes="h2" Text="RIFT VOICE" VerticalAlignment="Center" LetterSpacing="1"/>
+            <Button Grid.Column="1" Classes="icon" Command="{Binding ToggleSettingsCommand}"
+                    ToolTip.Tip="{l:Tr Settings}" AutomationProperties.Name="{l:Tr Settings}">
+                <Path Classes="icon" Data="{StaticResource GearIcon}"/>
+            </Button>
+        </Grid>
+
+        <Panel Grid.Row="1">
+            <!-- 1. First launch -->
+            <Panel IsVisible="{Binding IsFirstLaunch}">
+                <!-- Splash art wall: tinted placeholders until #20 brings the champion splash arts -->
+                <UniformGrid Columns="5" Rows="2" Opacity="0.5">
+                    <Rectangle Fill="{StaticResource AllyBrush}" Opacity="0.30" Margin="2"/>
+                    <Rectangle Fill="{StaticResource EnemyBrush}" Opacity="0.25" Margin="2"/>
+                    <Rectangle Fill="{StaticResource AccentBrush}" Opacity="0.20" Margin="2"/>
+                    <Rectangle Fill="{StaticResource AllyBrush}" Opacity="0.20" Margin="2"/>
+                    <Rectangle Fill="{StaticResource EnemyBrush}" Opacity="0.30" Margin="2"/>
+                    <Rectangle Fill="{StaticResource EnemyBrush}" Opacity="0.20" Margin="2"/>
+                    <Rectangle Fill="{StaticResource AllyBrush}" Opacity="0.25" Margin="2"/>
+                    <Rectangle Fill="{StaticResource EnemyBrush}" Opacity="0.15" Margin="2"/>
+                    <Rectangle Fill="{StaticResource AccentBrush}" Opacity="0.15" Margin="2"/>
+                    <Rectangle Fill="{StaticResource AllyBrush}" Opacity="0.30" Margin="2"/>
+                </UniformGrid>
+                <Rectangle>
+                    <Rectangle.Fill>
+                        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                            <GradientStop Offset="0" Color="#660F1116"/>
+                            <GradientStop Offset="0.7" Color="#F20F1116"/>
+                        </LinearGradientBrush>
+                    </Rectangle.Fill>
+                </Rectangle>
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="24" MaxWidth="560">
+                    <TextBlock Classes="title" FontSize="44" TextAlignment="Center" TextWrapping="Wrap"
+                               Text="{l:Tr FirstLaunchTitle}"/>
+                    <Button Classes="primary" HorizontalAlignment="Center" Padding="28,12" FontSize="16"
+                            Content="{l:Tr LinkDiscord}" Command="{Binding LinkDiscordCommand}"/>
+                </StackPanel>
+            </Panel>
+
+            <!-- 2. Waiting for a custom game -->
+            <StackPanel IsVisible="{Binding IsWaiting}" Margin="24" Spacing="20" MaxWidth="640"
+                        VerticalAlignment="Center">
+                <TextBlock Classes="title" Text="{l:Tr WaitingTitle}"/>
+                <Border Classes="surface">
+                    <Grid ColumnDefinitions="Auto,Auto,*" RowDefinitions="Auto,Auto,Auto">
+                        <Ellipse Classes="dot" Classes.ok="{Binding DiscordOk}" Margin="0,0,10,0"/>
+                        <TextBlock Grid.Column="1" Text="Discord" FontWeight="SemiBold" Width="90"/>
+                        <TextBlock Grid.Column="2" Classes="secondary" Text="{Binding DiscordStatusText}" TextTrimming="CharacterEllipsis"/>
+
+                        <Ellipse Grid.Row="1" Classes="dot" Classes.ok="{Binding VoiceOk}" Margin="0,12,10,0"/>
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{l:Tr Voice}" FontWeight="SemiBold" Margin="0,12,0,0"/>
+                        <TextBlock Grid.Row="1" Grid.Column="2" Classes="secondary" Text="{Binding VoiceStatusText}" Margin="0,12,0,0"/>
+
+                        <Ellipse Grid.Row="2" Classes="dot" Classes.ok="{Binding ServerOk}" Margin="0,12,10,0"/>
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{l:Tr Server}" FontWeight="SemiBold" Margin="0,12,0,0"/>
+                        <TextBlock Grid.Row="2" Grid.Column="2" Classes="secondary" Text="{Binding ServerStatusText}" Margin="0,12,0,0"/>
+                    </Grid>
+                </Border>
+                <!-- Voice channel members: those in our custom lobby room have the app -->
+                <StackPanel Spacing="8">
+                    <TextBlock Classes="secondary" Text="{l:Tr InYourVoiceChannel}" FontSize="12" LetterSpacing="1"/>
+                    <ItemsControl ItemsSource="{Binding VoiceMembers}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="core:VoiceMember">
+                                <Border Classes="surface" Padding="10,6" Margin="0,0,8,8">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Name}"/>
+                                        <TextBlock Text="{l:Tr HasRiftVoice}" FontSize="12" Foreground="{StaticResource AccentBrush}"
+                                                   IsVisible="{Binding HasRiftVoice}"/>
+                                        <TextBlock Text="{l:Tr NeedsRiftVoice}" FontSize="12" Classes="secondary"
+                                                   IsVisible="{Binding !HasRiftVoice}"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+                <Button Classes="primary" Content="{l:Tr TryWithoutLeague}"
+                        Command="{Binding TryWithoutLeagueCommand}" IsEnabled="{Binding !IsBusy}"/>
+            </StackPanel>
+
+            <!-- 3. In game -->
+            <Grid IsVisible="{Binding IsInGame}" RowDefinitions="Auto,Auto,*,Auto,*" Margin="18,12,18,18">
+                <Grid ColumnDefinitions="*,Auto" Margin="6,0,6,8">
+                    <TextBlock Classes="secondary" Text="{Binding RoomText}" VerticalAlignment="Center"/>
+                    <ToggleButton Grid.Column="1" Content="{Binding ProximityText}"
+                                  IsChecked="{Binding ProximityEnabled}"/>
+                </Grid>
+                <TextBlock Grid.Row="1" Classes="secondary" Text="{l:Tr YourTeam}" FontSize="12" LetterSpacing="1" Margin="6,0"/>
+                <ItemsControl Grid.Row="2" ItemsSource="{Binding Allies}" ItemTemplate="{StaticResource PlayerCardTemplate}">
+                    <ItemsControl.Resources>
+                        <SolidColorBrush x:Key="TeamBrush" Color="#4F8DF7"/>
+                    </ItemsControl.Resources>
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><UniformGrid Columns="5" Rows="1"/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+                <TextBlock Grid.Row="3" Classes="secondary" Text="{l:Tr EnemyTeam}" FontSize="12" LetterSpacing="1" Margin="6,8,6,0"/>
+                <ItemsControl Grid.Row="4" ItemsSource="{Binding Enemies}" ItemTemplate="{StaticResource PlayerCardTemplate}">
+                    <ItemsControl.Resources>
+                        <SolidColorBrush x:Key="TeamBrush" Color="#F0525A"/>
+                    </ItemsControl.Resources>
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><UniformGrid Columns="5" Rows="1"/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </Grid>
+
+            <!-- 4. Test mode -->
+            <Grid IsVisible="{Binding IsTestMode}" RowDefinitions="Auto,Auto,*" Margin="24">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel>
+                        <TextBlock Classes="title" Text="{l:Tr TestModeTitle}"/>
+                        <TextBlock Classes="secondary" Text="{l:Tr TestModeHint}"/>
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="primary" Content="{l:Tr StopTest}" VerticalAlignment="Center"
+                            Command="{Binding StopTestCommand}" IsEnabled="{Binding !IsBusy}"/>
+                </Grid>
+                <ContentControl Grid.Row="1" Width="200" HorizontalAlignment="Left" Margin="0,20,0,0"
+                                Content="{Binding LocalPlayerName}" ContentTemplate="{StaticResource NameCardTemplate}"/>
+                <ItemsControl Grid.Row="2" ItemsSource="{Binding TestFriends}" ItemTemplate="{StaticResource NameCardTemplate}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><UniformGrid Columns="5" VerticalAlignment="Top"/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </Grid>
+
+            <!-- 5. Problem -->
+            <StackPanel IsVisible="{Binding IsProblem}" Margin="24" Spacing="16" MaxWidth="600"
+                        VerticalAlignment="Center">
+                <TextBlock Classes="title" Text="{Binding ProblemTitle}" Foreground="{StaticResource EnemyBrush}" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding ProblemCause}" TextWrapping="Wrap"/>
+                <Border Classes="surface">
+                    <TextBlock Text="{Binding ProblemFix}" TextWrapping="Wrap"/>
+                </Border>
+                <Button Classes="primary" Content="{l:Tr TryAgain}" Command="{Binding TryAgainCommand}" IsEnabled="{Binding !IsBusy}"/>
+            </StackPanel>
+
+            <!-- 6. Settings, over the current screen -->
+            <Border IsVisible="{Binding IsSettingsOpen}" Background="#CC0F1116">
+                <Border Classes="surface" Width="520" Margin="0,8,16,16" Padding="24"
+                        HorizontalAlignment="Right" VerticalAlignment="Top">
+                    <StackPanel Spacing="20" x:DataType="vm:MainViewModel">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Classes="title" Text="{l:Tr Settings}"/>
+                            <Button Grid.Column="1" Content="{l:Tr Close}" Command="{Binding ToggleSettingsCommand}"/>
+                        </Grid>
+
+                        <!-- Language names stay in their own language (index = AppLanguage.All) -->
+                        <Grid ColumnDefinitions="140,*" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel">
+                            <TextBlock Text="{l:Tr Language}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <ComboBox Grid.Column="1" SelectedIndex="{Binding LanguageIndex}">
+                                <ComboBoxItem Content="English"/>
+                                <ComboBoxItem Content="Français"/>
+                            </ComboBox>
+                        </Grid>
+
+                        <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto">
+                            <TextBlock Text="Discord" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <Grid Grid.Column="1" ColumnDefinitions="*,Auto">
+                                <TextBlock Classes="secondary" Text="{Binding DiscordAccountText}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"/>
+                                <Button Grid.Column="1" Content="{l:Tr Unlink}" Margin="8,0,0,0" Command="{Binding UnlinkDiscordCommand}"
+                                        IsVisible="{Binding IsDiscordLinked}"/>
+                            </Grid>
+                        </Grid>
+
+                        <Grid ColumnDefinitions="140,*" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel">
+                            <TextBlock Text="{l:Tr Volumes}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <CheckBox Grid.Column="1" Content="{l:Tr RestoreVolumes}" IsChecked="{Binding RestoreVolumes}"/>
+                        </Grid>
+
+                        <Grid ColumnDefinitions="140,*,Auto" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel">
+                            <TextBlock Text="{l:Tr Minimap}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding MinimapStatus}" VerticalAlignment="Center"/>
+                            <Button Grid.Column="2" Content="{l:Tr Recalibrate}" Click="OnRecalibrate"/>
+                        </Grid>
+
+                        <Grid ColumnDefinitions="140,*,Auto" RowDefinitions="Auto,Auto" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel">
+                            <TextBlock Text="{l:Tr Server}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBox Grid.Column="1" Text="{Binding ServerUrl}"/>
+                            <Button Grid.Column="2" Content="{l:Tr Change}" Margin="8,0,0,0" Command="{Binding ChangeServerCommand}"/>
+                            <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Classes="secondary" FontSize="12"
+                                       Text="{Binding ServerStatus}" Margin="0,6,0,0"/>
+                        </Grid>
+
+                        <Grid ColumnDefinitions="140,*,Auto">
+                            <TextBlock Text="{l:Tr Diagnostics}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Classes="secondary" Text="{l:Tr DiagnosticsHint}" VerticalAlignment="Center"/>
+                            <Button Grid.Column="2" Content="{l:Tr Open}" Click="OnOpenDiagnostics"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </Border>
+        </Panel>
+    </Grid>
+</Window>

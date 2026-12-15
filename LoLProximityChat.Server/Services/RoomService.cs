@@ -2,52 +2,46 @@
 {
     public class RoomService
     {
-        private readonly Dictionary<string, Dictionary<string, (float x, float y)?>> _rooms          = new();
-        private readonly Dictionary<string, string> _connectionToPlayer   = new();
-        private readonly Dictionary<string, string> _playerToConnection   = new();
-        private readonly Dictionary<string, string> _connectionToGame     = new();
-        private readonly Dictionary<string, string> _playerToDiscord      = new(); // NOUVEAU
+        private class Player
+        {
+            public required string ConnectionId;
+            public required string Discord;
+            public (float x, float y)? Position; // null tant que le client n'en a pas envoyé
+        }
+
+        // gameId → playerName → joueur : un même pseudo dans deux rooms = deux joueurs distincts
+        private readonly Dictionary<string, Dictionary<string, Player>> _rooms = new();
+        private readonly Dictionary<string, (string gameId, string playerName)> _connections = new();
         private readonly object _lock = new();
 
         public void AddPlayer(string connectionId, string playerName, string gameId, string discordUsername)
         {
             lock (_lock)
             {
-                if (!_rooms.ContainsKey(gameId))
-                    _rooms[gameId] = new();
-                _connectionToPlayer[connectionId]  = playerName;
-                _playerToConnection[playerName]    = connectionId;
-                _connectionToGame[connectionId]    = gameId;
-                _playerToDiscord[playerName]       = discordUsername; // NOUVEAU
-                _rooms[gameId][playerName]         = null; // pas de position tant que le client n'en a pas envoyé
+                RemovePlayerLocked(connectionId);
+                if (!_rooms.TryGetValue(gameId, out var room))
+                    _rooms[gameId] = room = new();
+                // même pseudo dans la même room : reconnexion arrivée avant le OnDisconnected de l'ancienne connexion
+                if (room.TryGetValue(playerName, out var previous))
+                    _connections.Remove(previous.ConnectionId);
+                room[playerName] = new Player { ConnectionId = connectionId, Discord = discordUsername };
+                _connections[connectionId] = (gameId, playerName);
             }
         }
 
-        public void RemovePlayer(string connectionId)
+        // retourne le joueur retiré, ou null si cette connexion n'en possédait aucun
+        public (string gameId, string playerName)? RemovePlayer(string connectionId)
         {
-            lock (_lock)
-            {
-                if (!_connectionToPlayer.TryGetValue(connectionId, out var playerName)) return;
-                _connectionToPlayer.Remove(connectionId);
-                _playerToConnection.Remove(playerName);
-                _connectionToGame.Remove(connectionId);
-                _playerToDiscord.Remove(playerName); // NOUVEAU
-
-                foreach (var room in _rooms.Values)
-                    room.Remove(playerName);
-
-                foreach (var emptyRoom in _rooms.Where(r => r.Value.Count == 0).ToList())
-                    _rooms.Remove(emptyRoom.Key);
-            }
+            lock (_lock) return RemovePlayerLocked(connectionId);
         }
 
-        public string? GetPlayerName(string connectionId)
+        private (string gameId, string playerName)? RemovePlayerLocked(string connectionId)
         {
-            lock (_lock)
-            {
-                _connectionToPlayer.TryGetValue(connectionId, out var name);
-                return name;
-            }
+            if (!_connections.Remove(connectionId, out var key)) return null;
+            var room = _rooms[key.gameId];
+            room.Remove(key.playerName);
+            if (room.Count == 0) _rooms.Remove(key.gameId);
+            return key;
         }
 
         public List<string> GetPlayerNames(string gameId)
@@ -59,80 +53,58 @@
             }
         }
 
-        // NOUVEAU — retourne le mapping LoL → Discord pour tous les joueurs de la room
+        // retourne le mapping LoL → Discord pour tous les joueurs de la room
         public Dictionary<string, string> GetDiscordMapping(string gameId)
         {
             lock (_lock)
             {
                 if (!_rooms.TryGetValue(gameId, out var room)) return new();
-                var mapping = new Dictionary<string, string>();
-                foreach (var playerName in room.Keys)
-                    if (_playerToDiscord.TryGetValue(playerName, out var discord) && discord != "")
-                        mapping[playerName] = discord;
-                return mapping;
+                return room.Where(p => p.Value.Discord != "").ToDictionary(p => p.Key, p => p.Value.Discord);
             }
         }
 
-        public string? GetGameId(string connectionId)
+        // retourne la room du joueur de cette connexion, ou null s'il n'a pas rejoint
+        public string? UpdatePosition(string connectionId, float x, float y)
         {
             lock (_lock)
             {
-                _connectionToGame.TryGetValue(connectionId, out var gameId);
-                return gameId;
-            }
-        }
-
-        public void UpdatePosition(string gameId, string playerName, float x, float y)
-        {
-            lock (_lock)
-            {
-                if (!_rooms.ContainsKey(gameId))
-                    _rooms[gameId] = new();
-                _rooms[gameId][playerName] = (x, y);
+                if (!_connections.TryGetValue(connectionId, out var key)) return null;
+                _rooms[key.gameId][key.playerName].Position = (x, y);
+                return key.gameId;
             }
         }
 
         public Dictionary<string, (string connectionId, Dictionary<string, float> volumes)> ComputeVolumes(string gameId)
         {
-            Dictionary<string, (float x, float y)> positions;
-            Dictionary<string, string> connections;
+            Dictionary<string, (string connectionId, (float x, float y) pos)> positioned;
             List<string> unpositioned;
+            HashSet<string> audible; // players with a Discord account: the only ones a listener can hear
 
             lock (_lock)
             {
                 if (!_rooms.TryGetValue(gameId, out var room)) return new();
                 // un joueur sans position reçue n'est pas auditeur, et les autres l'entendent à 0
-                positions    = room.Where(p => p.Value.HasValue).ToDictionary(p => p.Key, p => p.Value!.Value);
-                unpositioned = room.Where(p => !p.Value.HasValue).Select(p => p.Key).ToList();
-                connections = new(_playerToConnection);
+                positioned   = room.Where(p => p.Value.Position.HasValue)
+                                   .ToDictionary(p => p.Key, p => (p.Value.ConnectionId, p.Value.Position!.Value));
+                unpositioned = room.Where(p => !p.Value.Position.HasValue).Select(p => p.Key).ToList();
+                audible      = room.Where(p => p.Value.Discord != "").Select(p => p.Key).ToHashSet();
             }
-
-            // LOG DIAGNOSTIC
-            Console.WriteLine($"[VOLUMES] Room {gameId} — {positions.Count} joueur(s) : {string.Join(", ", positions.Select(p => $"{p.Key}=({p.Value.x:F0},{p.Value.y:F0})"))}");
 
             var result = new Dictionary<string, (string, Dictionary<string, float>)>();
 
-            foreach (var listener in positions)
+            foreach (var listener in positioned)
             {
-                if (!connections.TryGetValue(listener.Key, out var connId))
-                {
-                    Console.WriteLine($"[VOLUMES] SKIP {listener.Key} — pas de connectionId trouvé dans _playerToConnection");
-                    continue;
-                }
-
                 var volumes = new Dictionary<string, float>();
-                foreach (var speaker in positions)
+                foreach (var speaker in positioned)
                 {
-                    if (speaker.Key == listener.Key) continue;
-                    var dist = MathF.Sqrt(MathF.Pow(listener.Value.x - speaker.Value.x, 2) + MathF.Pow(listener.Value.y - speaker.Value.y, 2));
-                    var vol  = CalculateVolume(listener.Value, speaker.Value);
-                    Console.WriteLine($"[VOLUMES] {listener.Key} entend {speaker.Key} : distance={dist:F0} → volume={vol:F3}");
-                    volumes[speaker.Key] = vol;
+                    // a volume nobody can hear would only be a radar on that player's position
+                    if (speaker.Key == listener.Key || !audible.Contains(speaker.Key)) continue;
+                    volumes[speaker.Key] = CalculateVolume(listener.Value.pos, speaker.Value.pos);
                 }
-                foreach (var speaker in unpositioned)
+                foreach (var speaker in unpositioned.Where(audible.Contains))
                     volumes[speaker] = 0f;
 
-                result[listener.Key] = (connId, volumes);
+                result[listener.Key] = (listener.Value.connectionId, volumes);
             }
 
             return result;
@@ -151,4 +123,4 @@
             return MathF.Pow(volume, 2);
         }
     }
-}
+}

@@ -4,6 +4,9 @@ using System.Text.Json;
 
 namespace LoLProximityChat.Core.Audio
 {
+    // Avatar is the hash Discord gives (null = default avatar)
+    public record DiscordUser(string Id, string Username, string? Avatar);
+
     public class DiscordRpcService : IDisposable
     {
         public Dictionary<string, string> VoiceMembers { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -15,25 +18,53 @@ namespace LoLProximityChat.Core.Audio
         private CancellationTokenSource? _cts;
         private readonly SemaphoreSlim _writeLock = new(1, 1);
         private bool _authorized = false;
+        private bool _ready;         // Discord sent READY on the current pipe
+        private bool _linkRequested; // the user clicked "Link Discord": the AUTHORIZE popup may show
 
-        // Diagnostic : dernier état connu du lien Discord (raison de l'échec sinon)
-        public string Status { get; private set; } = "Non connecté";
+        // Last known state of the Discord link: a resource key the app translates, plus the raw error if any
+        public string Status { get; private set; } = "DiscordNotConnected";
+        public string StatusDetail { get; private set; } = "";
+        private void SetStatus(string key, string detail = "") { StatusDetail = detail; Status = key; }
         public bool IsPipeConnected => _pipe?.IsConnected == true;
         public bool IsAuthorized => _authorized;
 
+        // The Discord account the app is linked to, known once AUTHENTICATE succeeds
+        public DiscordUser? CurrentUser { get; private set; }
+
+        // Raised when the account gets linked or unlinked (AccessToken / CurrentUser changed)
+        public event Action? OnLinkChanged;
+
         public string? FindVoiceUserId(string discordUsername)
             => VoiceMembers.TryGetValue(discordUsername, out var id) ? id : null;
+
+        // Voice members talking right now (Discord SPEAKING_START/STOP); the event runs on the pipe thread
+        private readonly HashSet<string> _speaking = new();
+        public event Action<string, bool>? OnSpeakingChanged;
+        public bool IsSpeaking(string userId) { lock (_speaking) return _speaking.Contains(userId); }
+
+        // Avatar hash by user id, from the last voice_states (null = default avatar)
+        private Dictionary<string, string?> _voiceAvatars = new();
+
+        public DiscordUser? FindVoiceUser(string discordUsername)
+            => VoiceMembers.FirstOrDefault(m => string.Equals(m.Key, discordUsername, StringComparison.OrdinalIgnoreCase)) is { Value: not null } m
+                ? new DiscordUser(m.Value, m.Key, _voiceAvatars.GetValueOrDefault(m.Value))
+                : null;
         private string? _currentChannelId = null;
 
-        public DiscordRpcService(string clientId, string serverUrl)
+        // Token of the linked account, saved by the app so the Discord popup shows only once
+        public string? AccessToken { get; private set; }
+
+        public DiscordRpcService(string clientId, string serverUrl, string? accessToken = null)
         {
-            _clientId  = clientId;
-            _serverUrl = serverUrl;
+            _clientId   = clientId;
+            _serverUrl  = serverUrl;
+            AccessToken = accessToken;
         }
 
         public async Task ConnectAsync()
         {
             if (IsPipeConnected) return; // sinon nouveau pipe, 2e boucle de lecture et re-popup AUTHORIZE
+            _ready = false;
             _cts?.Cancel();
             _pipe?.Dispose();
             _cts = new CancellationTokenSource();
@@ -58,14 +89,32 @@ namespace LoLProximityChat.Core.Audio
             if (_pipe == null)
             {
                 Console.WriteLine("[DISCORD RPC] Discord non trouvé");
-                Status = "Discord non trouvé (pipe discord-ipc absent)";
+                SetStatus("DiscordNotFound");
                 return;
             }
 
-            Status = "Pipe connecté, en attente d'autorisation";
+            SetStatus("DiscordWaitingAuth");
 
             await HandshakeAsync();
             _ = ReadLoopAsync(_cts.Token);
+        }
+
+        // "Link Discord": shows Discord's authorization popup (now if Discord is ready, else on READY)
+        public async Task LinkAsync()
+        {
+            _linkRequested = true;
+            if (_ready && AccessToken == null) await AuthorizeAsync();
+            else await ConnectAsync();
+        }
+
+        // Settings > Unlink: forget the account; volumes stop being changed until linked again
+        public void Unlink()
+        {
+            AccessToken    = null;
+            CurrentUser    = null;
+            _authorized    = false;
+            _linkRequested = false;
+            OnLinkChanged?.Invoke();
         }
 
         private async Task HandshakeAsync()
@@ -101,7 +150,7 @@ namespace LoLProximityChat.Core.Audio
         // Subscribe aux events d'un channel spécifique
         private async Task SubscribeToChannelAsync(string channelId)
         {
-            foreach (var evt in new[] { "VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE" })
+            foreach (var evt in new[] { "VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE", "SPEAKING_START", "SPEAKING_STOP" })
             {
                 await WriteFrameAsync(1, new
                 {
@@ -117,7 +166,7 @@ namespace LoLProximityChat.Core.Audio
         // Unsubscribe de l'ancien channel avant d'en rejoindre un nouveau
         private async Task UnsubscribeFromChannelAsync(string channelId)
         {
-            foreach (var evt in new[] { "VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE" })
+            foreach (var evt in new[] { "VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE", "SPEAKING_START", "SPEAKING_STOP" })
             {
                 await WriteFrameAsync(1, new
                 {
@@ -138,10 +187,28 @@ namespace LoLProximityChat.Core.Audio
                 nonce = Guid.NewGuid().ToString()
             });
 
+        // Volumes Discord reports per user (0–200), and the ones they had before we first changed them
+        private Dictionary<string, int> _reportedVolumes = new();
+        private readonly Dictionary<string, int> _originalVolumes = new();
+
         public async Task SetUserVolumeAsync(string userId, float volume)
         {
             if (!_authorized) return;
-            int discordVolume = (int)Math.Clamp(volume * 100f, 0, 100);
+            _originalVolumes.TryAdd(userId, _reportedVolumes.GetValueOrDefault(userId, 100));
+            await SendVolumeAsync(userId, (int)Math.Clamp(volume * 100f, 0, 100));
+        }
+
+        // End of game / test / app close: give back each changed user's original volume (or 100 %)
+        public async Task ResetVolumesAsync(bool restoreOriginal)
+        {
+            if (!_authorized) return; // keep the originals until Discord is back
+            foreach (var (userId, original) in _originalVolumes)
+                await SendVolumeAsync(userId, restoreOriginal ? original : 100);
+            _originalVolumes.Clear();
+        }
+
+        private async Task SendVolumeAsync(string userId, int discordVolume)
+        {
             await WriteFrameAsync(1, new
             {
                 cmd  = "SET_USER_VOICE_SETTINGS",
@@ -177,7 +244,7 @@ namespace LoLProximityChat.Core.Audio
                 catch (Exception ex)
                 {
                     Console.WriteLine($"[DISCORD RPC] Read error: {ex.Message}");
-                    Status = $"Pipe fermé : {ex.Message}";
+                    SetStatus("DiscordPipeClosed", ex.Message);
                     break;
                 }
             }
@@ -198,8 +265,14 @@ namespace LoLProximityChat.Core.Audio
                     root.TryGetProperty("evt", out var evt) &&
                     evt.GetString() == "READY")
                 {
-                    Console.WriteLine("[DISCORD RPC] Ready → autorisation...");
-                    await AuthorizeAsync();
+                    _ready = true;
+                    if (AccessToken != null)
+                        await AuthenticateAsync(AccessToken);
+                    else if (_linkRequested)
+                    {
+                        Console.WriteLine("[DISCORD RPC] Ready → autorisation...");
+                        await AuthorizeAsync();
+                    }
                     return;
                 }
 
@@ -210,7 +283,7 @@ namespace LoLProximityChat.Core.Audio
                         authEvt.GetString() == "ERROR")
                     {
                         Console.WriteLine("[DISCORD RPC] Autorisation refusée");
-                        Status = $"Autorisation refusée : {ErrorMessage(root)}";
+                        SetStatus("DiscordAuthDenied", ErrorMessage(root));
                         return;
                     }
 
@@ -221,6 +294,7 @@ namespace LoLProximityChat.Core.Audio
                     var token = await ExchangeCodeAsync(code);
                     if (token is null) return;
 
+                    AccessToken = token;
                     await AuthenticateAsync(token);
                     return;
                 }
@@ -232,13 +306,24 @@ namespace LoLProximityChat.Core.Audio
                         authEvt2.GetString() == "ERROR")
                     {
                         Console.WriteLine("[DISCORD RPC] Authentification échouée");
-                        Status = $"Authentification échouée : {ErrorMessage(root)}";
+                        SetStatus("DiscordAuthFailed", ErrorMessage(root));
+                        if (AccessToken == null) return;
+                        AccessToken = null;
+                        OnLinkChanged?.Invoke();
+                        // saved token expired (Discord tokens last 7 days): ask again, once
+                        if (!_linkRequested) await LinkAsync();
                         return;
                     }
 
                     Console.WriteLine("[DISCORD RPC] Authentifié ✓");
                     _authorized = true;
-                    Status = "Autorisé";
+                    SetStatus("DiscordAuthorized");
+                    if (root.TryGetProperty("data", out var authData) && authData.TryGetProperty("user", out var me))
+                        CurrentUser = new DiscordUser(
+                            me.GetProperty("id").GetString() ?? "",
+                            me.GetProperty("username").GetString() ?? "",
+                            me.TryGetProperty("avatar", out var avatar) ? avatar.GetString() : null);
+                    OnLinkChanged?.Invoke();
 
                     // Subscribe à VOICE_CHANNEL_SELECT pour détecter les changements de channel
                     await SubscribeToChannelSelectAsync();
@@ -257,6 +342,7 @@ namespace LoLProximityChat.Core.Audio
                     if (data.ValueKind == JsonValueKind.Null)
                     {
                         Console.WriteLine("[DISCORD RPC] Pas dans un channel vocal");
+                        lock (_speaking) _speaking.Clear();
                         VoiceMembers = new(StringComparer.OrdinalIgnoreCase);
                         OnVoiceMembersChanged?.Invoke(VoiceMembers);
                         return;
@@ -294,6 +380,14 @@ namespace LoLProximityChat.Core.Audio
                     root.TryGetProperty("evt", out var evt3))
                 {
                     var evtName = evt3.GetString();
+                    if (evtName is "SPEAKING_START" or "SPEAKING_STOP" &&
+                        root.GetProperty("data").GetProperty("user_id").GetString() is { } speakerId)
+                    {
+                        var talking = evtName == "SPEAKING_START";
+                        lock (_speaking) { if (talking) _speaking.Add(speakerId); else _speaking.Remove(speakerId); }
+                        OnSpeakingChanged?.Invoke(speakerId, talking);
+                        return;
+                    }
                     if (evtName is "VOICE_STATE_CREATE" or "VOICE_STATE_UPDATE" or "VOICE_STATE_DELETE")
                         await GetVoiceChannelAsync();
                 }
@@ -322,7 +416,7 @@ namespace LoLProximityChat.Core.Audio
                 if (!response.IsSuccessStatusCode)
                 {
                     Console.WriteLine($"[DISCORD RPC] Échange token échoué: {response.StatusCode}");
-                    Status = $"Échange de token échoué : HTTP {(int)response.StatusCode}";
+                    SetStatus("DiscordTokenFailed", $"HTTP {(int)response.StatusCode}");
                     return null;
                 }
 
@@ -335,7 +429,7 @@ namespace LoLProximityChat.Core.Audio
             catch (Exception ex)
             {
                 Console.WriteLine($"[DISCORD RPC] ExchangeCode erreur: {ex.Message}");
-                Status = $"Échange de token échoué : {ex.Message}";
+                SetStatus("DiscordTokenFailed", ex.Message);
                 return null;
             }
         }
@@ -343,6 +437,8 @@ namespace LoLProximityChat.Core.Audio
         private void ParseVoiceMembers(JsonElement channelData)
         {
             var members = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var avatars = new Dictionary<string, string?>();
+            var volumes = new Dictionary<string, int>();
 
             if (channelData.TryGetProperty("voice_states", out var states))
             {
@@ -353,10 +449,17 @@ namespace LoLProximityChat.Core.Audio
                     var username = user.GetProperty("username").GetString() ?? "";
                     if (id != "" && username != "")
                         members[username] = id;
+                    if (user.TryGetProperty("avatar", out var avatar) && avatar.ValueKind == JsonValueKind.String)
+                        avatars[id] = avatar.GetString();
+                    if (id != "" && state.TryGetProperty("volume", out var vol) && vol.TryGetDouble(out var v))
+                        volumes[id] = (int)Math.Round(v);
                 }
             }
 
+            _voiceAvatars = avatars;
             VoiceMembers = members;
+            lock (_speaking) _speaking.IntersectWith(members.Values); // left while talking: no SPEAKING_STOP
+            _reportedVolumes = volumes;
             OnVoiceMembersChanged?.Invoke(members);
             Console.WriteLine($"[DISCORD RPC] {members.Count} membres : {string.Join(", ", members.Keys)}");
         }

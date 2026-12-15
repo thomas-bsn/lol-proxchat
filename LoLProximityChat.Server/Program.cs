@@ -14,28 +14,21 @@ var app = builder.Build();
 app.MapHub<ProximityHub>("/proximity");
 
 // ── Endpoint OAuth Discord ─────────────────────────────────────────────────
-app.MapPost("/auth/discord/token", async (HttpContext ctx, IHttpClientFactory factory) =>
-{
-    var bodyStr = await new StreamReader(ctx.Request.Body).ReadToEndAsync();
-    Console.WriteLine($"[DISCORD AUTH] Body reçu: {bodyStr}");
-    
-    var body = System.Text.Json.JsonSerializer.Deserialize<TokenRequest>(bodyStr,
-        new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-    if (body?.Code is null)
-    {
-        Console.WriteLine("[DISCORD AUTH] Code manquant");
-        return Results.BadRequest("code manquant");
-    }
-    
-    Console.WriteLine($"[DISCORD AUTH] Code: {body.Code}");
+// Lu au démarrage : sans secret le serveur refuse de démarrer plutôt que d'envoyer null à Discord.
+var clientId     = Environment.GetEnvironmentVariable("DISCORD_CLIENT_ID")
+                   ?? builder.Configuration["Discord:ClientId"]
+                   ?? throw new InvalidOperationException("DISCORD_CLIENT_ID (ou Discord:ClientId) manquant");
+var clientSecret = Environment.GetEnvironmentVariable("DISCORD_CLIENT_SECRET")
+                   ?? builder.Configuration["Discord:ClientSecret"]
+                   ?? throw new InvalidOperationException("DISCORD_CLIENT_SECRET (ou Discord:ClientSecret) manquant");
+var redirectUri  = Environment.GetEnvironmentVariable("DISCORD_REDIRECT_URI")
+                   ?? builder.Configuration["Discord:RedirectUri"]
+                   ?? "http://localhost";
 
-    var clientId     = Environment.GetEnvironmentVariable("DISCORD_CLIENT_ID")
-                       ?? builder.Configuration["Discord:ClientId"]!;
-    var clientSecret = Environment.GetEnvironmentVariable("DISCORD_CLIENT_SECRET")
-                       ?? builder.Configuration["Discord:ClientSecret"]!;
-    var redirectUri  = Environment.GetEnvironmentVariable("DISCORD_REDIRECT_URI")
-                       ?? builder.Configuration["Discord:RedirectUri"]
-                       ?? "http://localhost";
+app.MapPost("/auth/discord/token", async (TokenRequest? body, IHttpClientFactory factory, ILogger<Program> logger) =>
+{
+    if (body?.Code is null)
+        return Results.BadRequest("code manquant");
 
     var http = factory.CreateClient();
     var response = await http.PostAsync("https://discord.com/api/oauth2/token",
@@ -50,8 +43,9 @@ app.MapPost("/auth/discord/token", async (HttpContext ctx, IHttpClientFactory fa
 
     if (!response.IsSuccessStatusCode)
     {
-        var err = await response.Content.ReadAsStringAsync();
-        Console.WriteLine($"[DISCORD AUTH] Erreur: {err}");
+        // le corps d'erreur Discord ne contient pas de secret (ex. {"error":"invalid_grant"})
+        logger.LogWarning("[DISCORD AUTH] Échange token échoué : {Status} {Error}",
+            (int)response.StatusCode, await response.Content.ReadAsStringAsync());
         return Results.Problem("Échange token échoué");
     }
 
@@ -60,7 +54,7 @@ app.MapPost("/auth/discord/token", async (HttpContext ctx, IHttpClientFactory fa
     var accessToken = tokenResult.RootElement
         .GetProperty("access_token").GetString();
 
-    Console.WriteLine("[DISCORD AUTH] Token obtenu avec succès");
+    logger.LogInformation("[DISCORD AUTH] Token obtenu");
     return Results.Ok(new { access_token = accessToken });
 });
 

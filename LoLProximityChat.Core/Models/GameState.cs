@@ -6,9 +6,14 @@ namespace LoLProximityChat.Core.Models
     {
         [JsonPropertyName("summonerName")]
         public string SummonerName { get; set; } = "";
+
+        [JsonPropertyName("riotId")]
+        public string RiotId { get; set; } = "";
+
+        public string Name => RiotId != "" ? RiotId : SummonerName;
     }
 
-    // NOUVEAU — mappe /liveclientdata/gamestats
+    // mappe /liveclientdata/gamestats
     public class GameStats
     {
         [JsonPropertyName("gameTime")]
@@ -20,7 +25,7 @@ namespace LoLProximityChat.Core.Models
         public bool   IsInGame         { get; set; }
         public string LocalPlayerName  { get; set; } = "";
         public List<PlayerInfo> Players { get; set; } = [];
-        public float  GameTime         { get; set; } // NOUVEAU
+        public float  GameTime         { get; set; }
 
         public List<PlayerInfo> OrderTeam => Players.Where(p => p.Team == "ORDER").ToList();
         public List<PlayerInfo> ChaosTeam => Players.Where(p => p.Team == "CHAOS").ToList();

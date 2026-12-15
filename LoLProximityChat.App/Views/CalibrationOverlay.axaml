@@ -1,0 +1,42 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:LoLProximityChat.App.ViewModels"
+        xmlns:l="using:LoLProximityChat.App.Localization"
+        x:Class="LoLProximityChat.App.Views.CalibrationOverlay"
+        x:DataType="vm:CalibrationViewModel"
+        Title="{l:Tr CalibrationWindowTitle}"
+        WindowDecorations="None" TransparencyLevelHint="Transparent" Background="Transparent"
+        Topmost="True" WindowState="Maximized" ShowInTaskbar="False">
+
+    <Window.DataContext>
+        <vm:CalibrationViewModel/>
+    </Window.DataContext>
+
+    <Canvas>
+        <!-- Capture area around the minimap -->
+        <Rectangle Canvas.Left="{Binding MinimapX}" Canvas.Top="{Binding MinimapY}"
+                   Width="{Binding MinimapSize}" Height="{Binding MinimapSize}"
+                   Stroke="{StaticResource AccentBrush}" StrokeThickness="3"/>
+
+        <Border Canvas.Left="20" Canvas.Bottom="20" Classes="surface" Background="#E61C1F27" Padding="20">
+            <StackPanel Width="300" Spacing="4">
+                <TextBlock Classes="h2" Text="{l:Tr CalibrationTitle}"/>
+                <TextBlock Classes="secondary" Text="{Binding PositionLabel}" FontSize="12" Margin="0,0,0,8"/>
+
+                <TextBlock Text="{l:Tr PositionX}" FontSize="12"/>
+                <Slider Minimum="0" Maximum="3840" Value="{Binding MinimapX}" TickFrequency="10" IsSnapToTickEnabled="True"/>
+                <TextBlock Text="{l:Tr PositionY}" FontSize="12"/>
+                <Slider Minimum="0" Maximum="2160" Value="{Binding MinimapY}" TickFrequency="10" IsSnapToTickEnabled="True"/>
+                <TextBlock Text="{l:Tr Size}" FontSize="12"/>
+                <Slider Minimum="100" Maximum="400" Value="{Binding MinimapSize}" TickFrequency="5" IsSnapToTickEnabled="True"/>
+
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+                    <Button Content="{l:Tr Reset}" Command="{Binding ResetCommand}"/>
+                    <Button Classes="primary" Content="{l:Tr Save}" Command="{Binding SaveCommand}"/>
+                    <Button Content="{l:Tr Close}" Click="OnClose"/>
+                </StackPanel>
+                <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource AccentBrush}" FontSize="12" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
+    </Canvas>
+</Window>

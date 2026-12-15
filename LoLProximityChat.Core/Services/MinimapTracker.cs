@@ -15,11 +15,12 @@ namespace LoLProximityChat.Core.Services
         [DllImport("user32.dll")] static extern IntPtr FindWindow(string? cls, string title);
         [DllImport("user32.dll")] static extern bool   GetWindowRect(IntPtr h, out RECT r);
         [DllImport("user32.dll")] static extern bool   PrintWindow(IntPtr h, IntPtr hdc, uint flags);
+        [DllImport("user32.dll")] static extern bool   IsWindow(IntPtr h);
         [StructLayout(LayoutKind.Sequential)]
         struct RECT { public int Left, Top, Right, Bottom; }
 
         // ── Config ─────────────────────────────────────────────────────────────
-        private readonly int _minimapX, _minimapY, _minimapSize;
+        private int _minimapX, _minimapY, _minimapSize;
 
         // ── ONNX ───────────────────────────────────────────────────────────────
         private InferenceSession?         _session;
@@ -52,6 +53,18 @@ namespace LoLProximityChat.Core.Services
             _minimapX    = minimapX;
             _minimapY    = minimapY;
             _minimapSize = minimapSize;
+        }
+
+        // Capture area in screen pixels (set at game start from League's settings unless calibrated by hand)
+        public void SetRegion(int minimapX, int minimapY, int minimapSize)
+            => (_minimapX, _minimapY, _minimapSize) = (minimapX, minimapY, minimapSize);
+
+        // League's window in screen pixels, or null when it is not running
+        public static (int X, int Y, int W, int H)? FindLoLWindowRect()
+        {
+            var hwnd = FindLoLWindow();
+            if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out RECT r)) return null;
+            return (r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
         }
 
         // ── Load model ─────────────────────────────────────────────────────────
@@ -509,9 +522,12 @@ namespace LoLProximityChat.Core.Services
         }
 
         // ── Screen capture ─────────────────────────────────────────────────────
+        private IntPtr _hwnd; // cached: looking the process up on every tick is slow
+
         private Bitmap? CaptureMinimapBitmap()
         {
-            var hwnd = FindLoLWindow();
+            if (!IsWindow(_hwnd)) _hwnd = FindLoLWindow();
+            var hwnd = _hwnd;
             if (hwnd == IntPtr.Zero)
             {
                 // Fallback: screen capture

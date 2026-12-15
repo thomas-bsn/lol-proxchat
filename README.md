@@ -3,7 +3,7 @@
 > Proximity voice chat for League of Legends custom games.  
 > The closer you are to another player, the louder they sound.
 
-Built with C# WPF + ASP.NET Core SignalR.
+Built with C# Avalonia + ASP.NET Core SignalR.
 
 ## How it works
 
@@ -24,11 +24,11 @@ cd LoLProximityChat.Server
 dotnet run
 
 # Client
-cd LoLProximityChat.WPF
+cd LoLProximityChat.App
 dotnet run
 ```
 
-On first launch click **⚙ Calibration** and adjust the red rectangle over your minimap.
+On first launch open the settings (gear), click **Recalibrate** next to Minimap and adjust the rectangle over your minimap.
 
 ## Discord setup
 
@@ -51,7 +51,7 @@ Discord must be running when the client connects; it shows an authorization prom
 | `DISCORD_CLIENT_SECRET` | — | Discord application client secret |
 | `DISCORD_REDIRECT_URI` | `http://localhost` | Must match a redirect declared in the portal |
 
-The Discord values can also come from configuration keys `Discord:ClientId`, `Discord:ClientSecret` and `Discord:RedirectUri`; environment variables take precedence.
+The Discord values can also come from configuration keys `Discord:ClientId`, `Discord:ClientSecret` and `Discord:RedirectUri`; environment variables take precedence. The server refuses to start if the client ID or secret is missing.
 
 Run the server locally (`dotnet run` in `LoLProximityChat.Server`) or deploy it to any host that sets `PORT`, such as Railway.
 
