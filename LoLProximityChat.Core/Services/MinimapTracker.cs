@@ -19,7 +19,7 @@ namespace LoLProximityChat.Core.Services
         struct RECT { public int Left, Top, Right, Bottom; }
 
         // ── Config ─────────────────────────────────────────────────────────────
-        private readonly int _minimapX, _minimapY, _minimapSize;
+        private int _minimapX, _minimapY, _minimapSize;
 
         // ── ONNX ───────────────────────────────────────────────────────────────
         private InferenceSession?         _session;
@@ -52,6 +52,18 @@ namespace LoLProximityChat.Core.Services
             _minimapX    = minimapX;
             _minimapY    = minimapY;
             _minimapSize = minimapSize;
+        }
+
+        // Capture area in screen pixels (set at game start from League's settings unless calibrated by hand)
+        public void SetRegion(int minimapX, int minimapY, int minimapSize)
+            => (_minimapX, _minimapY, _minimapSize) = (minimapX, minimapY, minimapSize);
+
+        // League's window in screen pixels, or null when it is not running
+        public static (int X, int Y, int W, int H)? FindLoLWindowRect()
+        {
+            var hwnd = FindLoLWindow();
+            if (hwnd == IntPtr.Zero || !GetWindowRect(hwnd, out RECT r)) return null;
+            return (r.Left, r.Top, r.Right - r.Left, r.Bottom - r.Top);
         }
 
         // ── Load model ─────────────────────────────────────────────────────────

@@ -52,4 +52,11 @@ public class ScreenRulesTests
     [Fact]
     public void Unknown_voice_channel_is_not_a_problem()
         => Assert.Equal((AppScreen.Waiting, AppProblem.None), ScreenRules.Pick(Ok with { InVoiceChannel = null }));
+
+    // Waiting screen: who in the voice channel is in our room (lobby or game), i.e. has the app.
+    [Fact]
+    public void Voice_members_in_the_room_or_me_have_rift_voice()
+        => Assert.Equal(
+            [new VoiceMember("me", true), new VoiceMember("Bob", true), new VoiceMember("carol", false)],
+            ScreenRules.VoiceRoster(["me", "Bob", "carol"], roomDiscordNames: ["bob"], myDiscordName: "me"));
 }

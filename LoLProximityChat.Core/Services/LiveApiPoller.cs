@@ -74,13 +74,13 @@ namespace LoLProximityChat.Core.Services
         {
             var activeJson = await _http.GetStringAsync("/liveclientdata/activeplayer");
             var active     = JsonSerializer.Deserialize<ActivePlayer>(activeJson);
-            var localName  = active?.SummonerName ?? "";
+            var localName  = active?.Name ?? "";
 
             var listJson = await _http.GetStringAsync("/liveclientdata/playerlist");
             var players  = JsonSerializer.Deserialize<List<PlayerInfo>>(listJson) ?? [];
 
             foreach (var p in players)
-                p.IsLocalPlayer = p.SummonerName == localName;
+                p.IsLocalPlayer = p.Name == localName;
 
             // récupère le temps de jeu
             var statsJson = await _http.GetStringAsync("/liveclientdata/gamestats");

@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:LoLProximityChat.App.ViewModels"
+        xmlns:core="using:LoLProximityChat.Core.Services"
         x:Class="LoLProximityChat.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="Rift Voice" Width="1000" Height="760" MinWidth="820" MinHeight="620"
@@ -107,7 +108,7 @@
                         <TextBlock Grid.Row="2" Grid.Column="2" Classes="secondary" Text="{Binding ServerStatusText}" Margin="0,12,0,0"/>
                     </Grid>
                 </Border>
-                <!-- Voice channel members; joining their lobby comes with #21 -->
+                <!-- Voice channel members: those in our custom lobby room have the app -->
                 <StackPanel Spacing="8">
                     <TextBlock Classes="secondary" Text="IN YOUR VOICE CHANNEL" FontSize="12" LetterSpacing="1"/>
                     <ItemsControl ItemsSource="{Binding VoiceMembers}">
@@ -115,9 +116,15 @@
                             <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="x:String">
+                            <DataTemplate x:DataType="core:VoiceMember">
                                 <Border Classes="surface" Padding="10,6" Margin="0,0,8,8">
-                                    <TextBlock Text="{Binding}"/>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Name}"/>
+                                        <TextBlock Text="Has Rift Voice" FontSize="12" Foreground="{StaticResource AccentBrush}"
+                                                   IsVisible="{Binding HasRiftVoice}"/>
+                                        <TextBlock Text="Needs Rift Voice" FontSize="12" Classes="secondary"
+                                                   IsVisible="{Binding !HasRiftVoice}"/>
+                                    </StackPanel>
                                 </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -215,9 +222,9 @@
                             <CheckBox Grid.Column="1" Content="Restore volumes after a game" IsChecked="{Binding RestoreVolumes}"/>
                         </Grid>
 
-                        <Grid ColumnDefinitions="140,*,Auto">
+                        <Grid ColumnDefinitions="140,*,Auto" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel">
                             <TextBlock Text="Minimap" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="1" Classes="secondary" Text="Capture area over League's minimap" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding MinimapStatus}" VerticalAlignment="Center"/>
                             <Button Grid.Column="2" Content="Recalibrate" Click="OnRecalibrate"/>
                         </Grid>
 
