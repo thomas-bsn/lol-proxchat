@@ -1,10 +1,13 @@
 using LoLProximityChat.Core.Audio;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 
 namespace LoLProximityChat.Tests;
 
 public class DiscordRpcServiceTests
 {
-    // port 1 : connexion refusée immédiatement, donc l'échange de token échoue
+    // URL jamais contactée par ces tests (l'échange de token a son propre serveur local)
     private static DiscordRpcService NewService() => new("client", "http://127.0.0.1:1");
 
     [Fact]
@@ -27,10 +30,17 @@ public class DiscordRpcServiceTests
     [Fact]
     public async Task Failed_token_exchange_is_reported_in_status()
     {
-        var rpc = NewService();
+        // serveur local qui refuse l'échange (127.0.0.1:1 peut pendre jusqu'au timeout HttpClient de 100 s)
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var app = builder.Build();
+        app.MapPost("/auth/discord/token", () => Results.StatusCode(500));
+        await app.StartAsync();
+
+        var rpc = new DiscordRpcService("client", app.Urls.First());
         await rpc.HandleMessageAsync("""{"cmd":"AUTHORIZE","data":{"code":"abc"}}""");
         Assert.False(rpc.IsAuthorized);
-        Assert.StartsWith("Échange de token échoué", rpc.Status);
+        Assert.Equal("Échange de token échoué : HTTP 500", rpc.Status);
     }
 
     [Fact]
