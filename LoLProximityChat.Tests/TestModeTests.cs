@@ -25,7 +25,8 @@ public class TestModeTests
         await using var me   = new SignalRClient(url);
         await using var fake = new SignalRClient(url);
         var heard = new TaskCompletionSource<float>(TaskCreationOptions.RunContinuationsAsynchronously);
-        fake.OnVolumesUpdated += v => { if (v.TryGetValue("Me", out var vol)) heard.TrySetResult(vol); };
+        // "Me" is reported at 0 until test mode has sent its first position: wait for the positioned value.
+        fake.OnVolumesUpdated += v => { if (v.TryGetValue("Me", out var vol) && vol > 0) heard.TrySetResult(vol); };
 
         await me.ConnectAsync();
         await fake.ConnectAsync();
