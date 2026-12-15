@@ -84,6 +84,7 @@ namespace LoLProximityChat.App.ViewModels
                 var config = AppConfig.Load();
                 config.DiscordAccessToken = _discord.AccessToken ?? "";
                 config.Save();
+                Rejoin(); // a room joined before Discord authenticated sent an empty Discord name: nobody could find us
                 Dispatcher.UIThread.Post(() => DiscordLinkChanged?.Invoke());
             };
 
@@ -118,11 +119,13 @@ namespace LoLProximityChat.App.ViewModels
 
             _signalR.OnConnectionChanged += connected => ServerConnected = connected;
 
-            _signalR.OnReconnected += () =>
-            {
-                if (_currentGameId != "" && _localPlayerName != "")
-                    _signalR.JoinGameAsync(_currentGameId, _localPlayerName, MyDiscordUsername).LogErrors("Rejoin");
-            };
+            _signalR.OnReconnected += Rejoin;
+        }
+
+        private void Rejoin()
+        {
+            if (_currentGameId != "" && _localPlayerName != "")
+                _signalR.JoinGameAsync(_currentGameId, _localPlayerName, MyDiscordUsername).LogErrors("Rejoin");
         }
 
         private async Task ApplyVolumesAsync(Dictionary<string, float> volumes)
@@ -220,12 +223,13 @@ namespace LoLProximityChat.App.ViewModels
                 var (x, y, size) = AppConfig.Load().MinimapRegion();
                 _tracker.SetRegion(x, y, size);
 
-                _tracker.LoadModel(
+                // off the UI thread: the first load takes a while (the loop is stopped, nothing else uses the tracker)
+                await Task.Run(() => _tracker.LoadModel(
                     System.IO.Path.Combine(AppContext.BaseDirectory, "Core", "Models", "champion_classifier.onnx"),
                     System.IO.Path.Combine(AppContext.BaseDirectory, "Core", "Models", "champion_labels.json"),
                     state.LocalPlayer?.ChampionName ?? "",
                     state.LocalPlayer?.RawChampionName ?? ""
-                );
+                ));
                 _trackerLoop.Start();
             }
         }

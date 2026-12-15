@@ -76,18 +76,18 @@
         <Panel Grid.Row="1">
             <!-- 1. First launch -->
             <Panel IsVisible="{Binding IsFirstLaunch}">
-                <!-- Splash art wall: tinted placeholders until #20 brings the champion splash arts -->
+                <!-- Splash art wall: champion loading art, on tinted tiles until it is downloaded -->
                 <UniformGrid Columns="5" Rows="2" Opacity="0.5">
-                    <Rectangle Fill="{StaticResource AllyBrush}" Opacity="0.30" Margin="2"/>
-                    <Rectangle Fill="{StaticResource EnemyBrush}" Opacity="0.25" Margin="2"/>
-                    <Rectangle Fill="{StaticResource AccentBrush}" Opacity="0.20" Margin="2"/>
-                    <Rectangle Fill="{StaticResource AllyBrush}" Opacity="0.20" Margin="2"/>
-                    <Rectangle Fill="{StaticResource EnemyBrush}" Opacity="0.30" Margin="2"/>
-                    <Rectangle Fill="{StaticResource EnemyBrush}" Opacity="0.20" Margin="2"/>
-                    <Rectangle Fill="{StaticResource AllyBrush}" Opacity="0.25" Margin="2"/>
-                    <Rectangle Fill="{StaticResource EnemyBrush}" Opacity="0.15" Margin="2"/>
-                    <Rectangle Fill="{StaticResource AccentBrush}" Opacity="0.15" Margin="2"/>
-                    <Rectangle Fill="{StaticResource AllyBrush}" Opacity="0.30" Margin="2"/>
+                    <Panel Margin="2" ClipToBounds="True"><Rectangle Fill="{StaticResource AllyBrush}" Opacity="0.30"/><Image Source="{Binding FirstLaunchArt[0]}" Stretch="UniformToFill"/></Panel>
+                    <Panel Margin="2" ClipToBounds="True"><Rectangle Fill="{StaticResource EnemyBrush}" Opacity="0.25"/><Image Source="{Binding FirstLaunchArt[1]}" Stretch="UniformToFill"/></Panel>
+                    <Panel Margin="2" ClipToBounds="True"><Rectangle Fill="{StaticResource AccentBrush}" Opacity="0.20"/><Image Source="{Binding FirstLaunchArt[2]}" Stretch="UniformToFill"/></Panel>
+                    <Panel Margin="2" ClipToBounds="True"><Rectangle Fill="{StaticResource AllyBrush}" Opacity="0.20"/><Image Source="{Binding FirstLaunchArt[3]}" Stretch="UniformToFill"/></Panel>
+                    <Panel Margin="2" ClipToBounds="True"><Rectangle Fill="{StaticResource EnemyBrush}" Opacity="0.30"/><Image Source="{Binding FirstLaunchArt[4]}" Stretch="UniformToFill"/></Panel>
+                    <Panel Margin="2" ClipToBounds="True"><Rectangle Fill="{StaticResource EnemyBrush}" Opacity="0.20"/><Image Source="{Binding FirstLaunchArt[5]}" Stretch="UniformToFill"/></Panel>
+                    <Panel Margin="2" ClipToBounds="True"><Rectangle Fill="{StaticResource AllyBrush}" Opacity="0.25"/><Image Source="{Binding FirstLaunchArt[6]}" Stretch="UniformToFill"/></Panel>
+                    <Panel Margin="2" ClipToBounds="True"><Rectangle Fill="{StaticResource EnemyBrush}" Opacity="0.15"/><Image Source="{Binding FirstLaunchArt[7]}" Stretch="UniformToFill"/></Panel>
+                    <Panel Margin="2" ClipToBounds="True"><Rectangle Fill="{StaticResource AccentBrush}" Opacity="0.15"/><Image Source="{Binding FirstLaunchArt[8]}" Stretch="UniformToFill"/></Panel>
+                    <Panel Margin="2" ClipToBounds="True"><Rectangle Fill="{StaticResource AllyBrush}" Opacity="0.30"/><Image Source="{Binding FirstLaunchArt[9]}" Stretch="UniformToFill"/></Panel>
                 </UniformGrid>
                 <Rectangle>
                     <Rectangle.Fill>

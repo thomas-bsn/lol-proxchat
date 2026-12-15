@@ -190,21 +190,39 @@ namespace LoLProximityChat.Core.Audio
         // Volumes Discord reports per user (0–200), and the ones they had before we first changed them
         private Dictionary<string, int> _reportedVolumes = new();
         private readonly Dictionary<string, int> _originalVolumes = new();
+        // Last volume sent per user: the server sends ~4.5 updates/s per player, most of them unchanged
+        private readonly Dictionary<string, int> _sentVolumes = new();
+        // Server updates and resets come from several threads: one at a time, in arrival order (async waiters are FIFO)
+        private readonly SemaphoreSlim _volumeLock = new(1, 1);
 
         public async Task SetUserVolumeAsync(string userId, float volume)
         {
             if (!_authorized) return;
-            _originalVolumes.TryAdd(userId, _reportedVolumes.GetValueOrDefault(userId, 100));
-            await SendVolumeAsync(userId, (int)Math.Clamp(volume * 100f, 0, 100));
+            var discordVolume = (int)Math.Clamp(volume * 100f, 0, 100);
+            await _volumeLock.WaitAsync();
+            try
+            {
+                _originalVolumes.TryAdd(userId, _reportedVolumes.GetValueOrDefault(userId, 100));
+                if (_sentVolumes.TryGetValue(userId, out var sent) && sent == discordVolume) return;
+                await SendVolumeAsync(userId, discordVolume);
+                _sentVolumes[userId] = discordVolume;
+            }
+            finally { _volumeLock.Release(); }
         }
 
         // End of game / test / app close: give back each changed user's original volume (or 100 %)
         public async Task ResetVolumesAsync(bool restoreOriginal)
         {
             if (!_authorized) return; // keep the originals until Discord is back
-            foreach (var (userId, original) in _originalVolumes)
-                await SendVolumeAsync(userId, restoreOriginal ? original : 100);
-            _originalVolumes.Clear();
+            await _volumeLock.WaitAsync();
+            try
+            {
+                foreach (var (userId, original) in _originalVolumes)
+                    await SendVolumeAsync(userId, restoreOriginal ? original : 100);
+                _originalVolumes.Clear();
+                _sentVolumes.Clear();
+            }
+            finally { _volumeLock.Release(); }
         }
 
         private async Task SendVolumeAsync(string userId, int discordVolume)
@@ -317,6 +335,8 @@ namespace LoLProximityChat.Core.Audio
 
                     Console.WriteLine("[DISCORD RPC] Authentifié ✓");
                     _authorized = true;
+                    await _volumeLock.WaitAsync(); // new pipe: Discord may not have what we sent before
+                    try { _sentVolumes.Clear(); } finally { _volumeLock.Release(); }
                     SetStatus("DiscordAuthorized");
                     if (root.TryGetProperty("data", out var authData) && authData.TryGetProperty("user", out var me))
                         CurrentUser = new DiscordUser(
