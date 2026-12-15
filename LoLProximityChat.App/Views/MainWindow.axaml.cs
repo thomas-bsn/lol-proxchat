@@ -45,6 +45,8 @@ namespace LoLProximityChat.App.Views
         protected override void OnClosed(EventArgs e)
         {
             base.OnClosed(e);
+            // friends get their volume back before we exit; off the UI thread so Wait() can't deadlock
+            Task.Run(_vm.Session.ResetDiscordVolumesAsync).Wait(TimeSpan.FromSeconds(2));
             _ = _vm.DisposeAsync().AsTask(); // fire and forget, no Wait()
             Environment.Exit(0); // kill the poller/tracker threads now
         }

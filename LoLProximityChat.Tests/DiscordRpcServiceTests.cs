@@ -1,4 +1,4 @@
-using System.IO.Pipes;
+﻿using System.IO.Pipes;
 using LoLProximityChat.Core.Audio;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -86,6 +86,22 @@ public class DiscordRpcServiceTests
         Assert.Equal("222", rpc.FindVoiceUserId("bob"));
         Assert.Null(rpc.FindVoiceUserId("carol"));
         Assert.Null(rpc.FindVoiceUserId(""));
+    }
+
+    [Fact]
+    public async Task Voice_member_carries_their_avatar_hash()
+    {
+        var rpc = NewService();
+        await rpc.HandleMessageAsync("""{"cmd":"AUTHENTICATE","data":{}}""");
+        await rpc.HandleMessageAsync("""
+            {"cmd":"GET_SELECTED_VOICE_CHANNEL","data":{"id":"chan","voice_states":[
+              {"user":{"id":"111","username":"alice","avatar":"a1b2"}},
+              {"user":{"id":"222","username":"bob","avatar":null}}]}}
+            """);
+
+        Assert.Equal(new DiscordUser("111", "alice", "a1b2"), rpc.FindVoiceUser("Alice"));
+        Assert.Equal(new DiscordUser("222", "bob", null), rpc.FindVoiceUser("bob"));
+        Assert.Null(rpc.FindVoiceUser("carol"));
     }
 
     [Fact]
@@ -230,5 +246,30 @@ public class DiscordRpcServiceTests
         Assert.Null(rpc.AccessToken);
         Assert.Null(rpc.CurrentUser);
         Assert.False(rpc.IsAuthorized);
+    }
+
+    [Theory]
+    [InlineData(true, 200)]  // friend set to 200 % before the game gets 200 % back
+    [InlineData(false, 100)] // setting off: back to Discord's default
+    public async Task Resetting_volumes_restores_what_the_friend_had_before_the_game(bool restore, int expected)
+    {
+        using var discord = NewFakeDiscord();
+        using var rpc = new DiscordRpcService("client", "http://127.0.0.1:1", "token");
+        await ConnectToFakeAsync(rpc, discord);
+        await rpc.HandleMessageAsync("""{"cmd":"AUTHENTICATE","data":{"user":{"id":"1","username":"me","avatar":null}}}""");
+        await ReadFrameAsync(discord); // SUBSCRIBE VOICE_CHANNEL_SELECT
+        await ReadFrameAsync(discord); // GET_SELECTED_VOICE_CHANNEL
+        string Channel(int volume) => $$$"""{"cmd":"GET_SELECTED_VOICE_CHANNEL","data":{"id":"c1","voice_states":[{"volume":{{{volume}}},"user":{"id":"7","username":"friend"}}]}}""";
+        await rpc.HandleMessageAsync(Channel(200));
+        for (var i = 0; i < 3; i++) await ReadFrameAsync(discord); // SUBSCRIBE voice states
+
+        await rpc.SetUserVolumeAsync("7", 0.3f);
+        Assert.Contains("\"volume\":30", await ReadFrameAsync(discord));
+        await rpc.HandleMessageAsync(Channel(30)); // Discord echoes the lowered volume
+
+        await rpc.ResetVolumesAsync(restore);
+        var sent = await ReadFrameAsync(discord);
+        Assert.Contains("\"user_id\":\"7\"", sent);
+        Assert.Contains($"\"volume\":{expected}", sent);
     }
 }
