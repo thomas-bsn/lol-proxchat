@@ -1,10 +1,14 @@
+using System.IO.Pipes;
 using LoLProximityChat.Core.Audio;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 
 namespace LoLProximityChat.Tests;
 
 public class DiscordRpcServiceTests
 {
-    // port 1 : connexion refusée immédiatement, donc l'échange de token échoue
+    // URL jamais contactée par ces tests (l'échange de token a son propre serveur local)
     private static DiscordRpcService NewService() => new("client", "http://127.0.0.1:1");
 
     [Fact]
@@ -27,10 +31,17 @@ public class DiscordRpcServiceTests
     [Fact]
     public async Task Failed_token_exchange_is_reported_in_status()
     {
-        var rpc = NewService();
+        // serveur local qui refuse l'échange (127.0.0.1:1 peut pendre jusqu'au timeout HttpClient de 100 s)
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var app = builder.Build();
+        app.MapPost("/auth/discord/token", () => Results.StatusCode(500));
+        await app.StartAsync();
+
+        var rpc = new DiscordRpcService("client", app.Urls.First());
         await rpc.HandleMessageAsync("""{"cmd":"AUTHORIZE","data":{"code":"abc"}}""");
         Assert.False(rpc.IsAuthorized);
-        Assert.StartsWith("Échange de token échoué", rpc.Status);
+        Assert.Equal("Échange de token échoué : HTTP 500", rpc.Status);
     }
 
     [Fact]
@@ -78,5 +89,25 @@ public class DiscordRpcServiceTests
 
         Assert.Null(rpc.FindVoiceUserId("alice"));
         Assert.Empty(rpc.VoiceMembers);
+    }
+
+    [Fact]
+    public async Task Connecting_twice_keeps_the_existing_pipe()
+    {
+        // faux Discord : la 2e instance ne doit jamais recevoir de connexion
+        NamedPipeServerStream NewPipe() => new("discord-ipc-0", PipeDirection.InOut, 2,
+            PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        using var first  = NewPipe();
+        using var second = NewPipe();
+        var firstAccepted  = first.WaitForConnectionAsync();
+        var secondAccepted = second.WaitForConnectionAsync();
+
+        using var rpc = NewService();
+        await rpc.ConnectAsync();
+        await firstAccepted;
+        await rpc.ConnectAsync();
+
+        Assert.NotSame(secondAccepted, await Task.WhenAny(secondAccepted, Task.Delay(300)));
+        Assert.True(rpc.IsPipeConnected);
     }
 }

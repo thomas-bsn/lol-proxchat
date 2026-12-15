@@ -13,7 +13,12 @@ namespace LoLProximityChat.Core.Services
             {
                 while (!ct.IsCancellationRequested)
                 {
-                    await signalR.UpdatePositionAsync(Room, playerName, CenterX, CenterY);
+                    try { await signalR.UpdatePositionAsync(Room, playerName, CenterX, CenterY); }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        // connexion coupée : on réessaie au prochain tick au lieu de tuer la boucle
+                        Console.WriteLine($"[TEST MODE] Envoi de position échoué : {ex.Message}");
+                    }
                     await Task.Delay(1000, ct);
                 }
             }

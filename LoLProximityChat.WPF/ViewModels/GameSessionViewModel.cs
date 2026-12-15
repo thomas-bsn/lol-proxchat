@@ -114,6 +114,7 @@ namespace LoLProximityChat.WPF.ViewModels
         {
             if (_testCts != null || _currentGameId != "") return;
             await EnsureConnectedAsync();
+            if (_testCts != null || _currentGameId != "") return; // une vraie game a pu être rejointe pendant l'attente
 
             _localPlayerName = _config.MyDiscordUsername != "" ? _config.MyDiscordUsername : Environment.UserName;
             _currentGameId = TestMode.Room;
@@ -149,7 +150,8 @@ namespace LoLProximityChat.WPF.ViewModels
                 _tracker.LoadModel(
                     System.IO.Path.Combine(AppContext.BaseDirectory, "Core", "Models", "champion_classifier.onnx"),
                     System.IO.Path.Combine(AppContext.BaseDirectory, "Core", "Models", "champion_labels.json"),
-                    state.LocalPlayer.ChampionName
+                    state.LocalPlayer.ChampionName,
+                    state.LocalPlayer.RawChampionName
                 );
             }
 
@@ -195,6 +197,7 @@ namespace LoLProximityChat.WPF.ViewModels
 
         public async Task ReconnectAsync()
         {
+            await StopTestModeAsync(); // sinon la boucle test continue d'envoyer des positions dans TEST
             _isConnected = false;
             _currentGameId = "";
             _localPlayerName = "";
@@ -207,11 +210,11 @@ namespace LoLProximityChat.WPF.ViewModels
             foreach (var (_, userId) in _discord.VoiceMembers)
                 await _discord.SetUserVolumeAsync(userId, 1f);
 
-            await _signalR.LeaveGameAsync(_currentGameId, _localPlayerName);
+            if (_currentGameId != "")
+                await _signalR.LeaveGameAsync(_currentGameId, _localPlayerName);
 
             _currentGameId = "";
             _localPlayerName = "";
-            _isConnected = false;
             _tracker.Reset();
         }
 
@@ -222,4 +225,4 @@ namespace LoLProximityChat.WPF.ViewModels
             await _signalR.DisposeAsync();
         }
     }
-}
+}

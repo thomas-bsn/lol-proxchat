@@ -22,7 +22,7 @@ public class RoomServiceTests
     }
 
     [Fact]
-    public void ComputeVolumes_ignores_player_without_position()
+    public void ComputeVolumes_mutes_player_without_position_for_listeners()
     {
         var rooms = new RoomService();
         rooms.AddPlayer("conn1", "Alice", "ROOM", "alice_dc");
@@ -31,8 +31,8 @@ public class RoomServiceTests
 
         var result = rooms.ComputeVolumes("ROOM");
 
-        Assert.False(result.ContainsKey("Bob"));
-        Assert.Empty(result["Alice"].volumes);
+        Assert.False(result.ContainsKey("Bob")); // pas encore auditeur
+        Assert.Equal(0f, result["Alice"].volumes["Bob"]); // sinon Discord le laisse à 100 %
     }
 
     [Fact]
