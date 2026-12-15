@@ -16,8 +16,12 @@ namespace LoLProximityChat.App.ViewModels
 
         private Dictionary<string, string> _discordMapping = new();
 
-        // Read on use: Settings can link a Discord account while the app runs
-        private static string MyDiscordUsername => AppConfig.Load().MyDiscordUsername;
+        // "" until Discord has authenticated the linked account
+        private string MyDiscordUsername => _discord.CurrentUser?.Username ?? "";
+
+        public bool DiscordLinked => _discord.AccessToken != null;
+        public DiscordUser? DiscordUser => _discord.CurrentUser;
+        public event Action? DiscordLinkChanged;
 
         private string _currentGameId = "";
         private string _localPlayerName = "";
@@ -56,7 +60,15 @@ namespace LoLProximityChat.App.ViewModels
         public GameSessionViewModel(SignalRClient signalR)
         {
             _signalR = signalR;
-            _discord = new DiscordRpcService(_config.DiscordClientId, _config.ServerUrl);
+            _discord = new DiscordRpcService(_config.DiscordClientId, _config.ServerUrl,
+                _config.DiscordAccessToken == "" ? null : _config.DiscordAccessToken);
+            _discord.OnLinkChanged += () =>
+            {
+                var config = AppConfig.Load();
+                config.DiscordAccessToken = _discord.AccessToken ?? "";
+                config.Save();
+                Dispatcher.UIThread.Post(() => DiscordLinkChanged?.Invoke());
+            };
 
             _tracker = new MinimapTracker(
                 _config.MinimapX,
@@ -121,6 +133,14 @@ namespace LoLProximityChat.App.ViewModels
             await _discord.ConnectAsync();
             await Task.Delay(500);
             ConnectionChecked = true;
+        }
+
+        public Task LinkDiscordAsync() => _discord.LinkAsync();
+
+        public async Task UnlinkDiscordAsync()
+        {
+            await ResetDiscordVolumesAsync(); // no volume left lowered once we lose control
+            _discord.Unlink();
         }
 
         private CancellationTokenSource? _testCts;
