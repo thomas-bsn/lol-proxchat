@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using LoLProximityChat.App.Localization;
 using LoLProximityChat.Core.Models;
 
 namespace LoLProximityChat.App.ViewModels
@@ -12,13 +13,21 @@ namespace LoLProximityChat.App.ViewModels
         [ObservableProperty, NotifyPropertyChangedFor(nameof(PositionLabel))] private int _minimapX;
         [ObservableProperty, NotifyPropertyChangedFor(nameof(PositionLabel))] private int _minimapY;
         [ObservableProperty, NotifyPropertyChangedFor(nameof(PositionLabel))] private int _minimapSize;
-        [ObservableProperty] private string _statusText = "";
+        // shortcut: these two keep the old language if it changes while the overlay is open (rare); subscribe to Loc.Changed if it matters
+        private string _statusKey = "";
+        public string StatusText => _statusKey == "" ? "" : Loc.T(_statusKey);
 
-        public string PositionLabel => $"X: {MinimapX}  Y: {MinimapY}  Size: {MinimapSize}px";
+        public string PositionLabel => Loc.T("CalibrationPosition", MinimapX, MinimapY, MinimapSize);
 
         public CalibrationViewModel()
         {
             (MinimapX, MinimapY, MinimapSize) = _config.MinimapRegion();
+        }
+
+        private void SetStatus(string key)
+        {
+            _statusKey = key;
+            OnPropertyChanged(nameof(StatusText));
         }
 
         [RelayCommand]
@@ -29,7 +38,7 @@ namespace LoLProximityChat.App.ViewModels
             _config.MinimapSize = MinimapSize;
             _config.MinimapManual = true;
             _config.Save();
-            StatusText = "Saved. Applies from the next game.";
+            SetStatus("CalibrationSaved");
         }
 
         [RelayCommand]
@@ -38,7 +47,7 @@ namespace LoLProximityChat.App.ViewModels
             _config.MinimapManual = false;
             _config.Save();
             (MinimapX, MinimapY, MinimapSize) = _config.MinimapRegion();
-            StatusText = "Back to League's minimap settings";
+            SetStatus("CalibrationReset");
         }
     }
 }

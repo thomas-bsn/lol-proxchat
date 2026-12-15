@@ -13,6 +13,7 @@ namespace LoLProximityChat.Core.Models
         public string DiscordAccessToken { get; set; } = ""; // linked Discord account ("" = not linked)
         public string DiscordClientId { get; set; } = "989513523359006800";
         public bool   RestoreVolumes  { get; set; } = true; // after a game, give friends back their own Discord volume
+        public string Language        { get; set; } = AppLanguage.Default; // UI language: "en" or "fr"
 
         private static readonly string ConfigPath =
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Avalonia.Threading;
+using LoLProximityChat.App.Localization;
 using LoLProximityChat.Core.Audio;
 using LoLProximityChat.Core.Models;
 using LoLProximityChat.Core.Services;
@@ -40,7 +41,7 @@ namespace LoLProximityChat.App.ViewModels
         public bool ServerConnected { get; private set; }
         public string? ServerError => _signalR.LastError;
         public bool DiscordRunning => _discord.IsPipeConnected;
-        public string DiscordStatus => _discord.Status;
+        public string DiscordStatus => Loc.T(_discord.Status, _discord.StatusDetail);
         public bool? InVoiceChannel { get; private set; }
         public IReadOnlyCollection<string> VoiceMemberNames => _discord.VoiceMembers.Keys;
         // Discord usernames of the players in our room: they have Rift Voice
@@ -262,21 +263,23 @@ namespace LoLProximityChat.App.ViewModels
             get
             {
                 var sb = new System.Text.StringBuilder();
-                sb.AppendLine($"Server: {(ServerConnected ? "connected" : "disconnected")} · room {(_currentGameId == "" ? "—" : _currentGameId)}");
+                string Connected(bool on) => Loc.T(on ? "ConnectedLower" : "Disconnected");
+                sb.AppendLine(Loc.T("DiagServer", Connected(ServerConnected), _currentGameId == "" ? "—" : _currentGameId));
                 if (!ServerConnected && _signalR.LastError is { } err)
-                    sb.AppendLine($"  error: {err}");
-                sb.AppendLine($"Tracker: {_tracker.State} · position {(_lastPos is { } p ? $"{p.x:F0}, {p.y:F0}" : "—")}");
-                sb.AppendLine($"Discord: pipe {(_discord.IsPipeConnected ? "connected" : "disconnected")} · {_discord.Status}");
-                sb.AppendLine($"Voice: {(_discord.VoiceMembers.Count == 0 ? "no members" : string.Join(", ", _discord.VoiceMembers.Keys))}");
-                sb.AppendLine($"Proximity: {(_proximityEnabled ? "on" : "off")}");
+                    sb.AppendLine(Loc.T("DiagError", err));
+                sb.AppendLine(Loc.T("DiagTracker", Loc.T(_tracker.State == TrackingState.Locked ? "TrackerLocked" : "TrackerScanning"),
+                    _lastPos is { } p ? $"{p.x:F0}, {p.y:F0}" : "—"));
+                sb.AppendLine(Loc.T("DiagDiscord", Connected(_discord.IsPipeConnected), DiscordStatus));
+                sb.AppendLine(Loc.T("DiagVoice", _discord.VoiceMembers.Count == 0 ? Loc.T("DiagNoMembers") : string.Join(", ", _discord.VoiceMembers.Keys)));
+                sb.AppendLine(Loc.T("DiagProximity", Loc.T(_proximityEnabled ? "On" : "Off")));
 
                 var players = _discordMapping.Keys.Where(n => n != _localPlayerName); // no per-player volume: it would show enemy distance
                 foreach (var name in players)
                 {
                     var discordName = _discordMapping.GetValueOrDefault(name, "");
-                    var voice = discordName == "" ? "no Discord"
-                              : _discord.FindVoiceUserId(discordName) != null ? $"{discordName} found in voice"
-                              : $"{discordName} not in voice";
+                    var voice = discordName == "" ? Loc.T("DiagNoDiscord")
+                              : _discord.FindVoiceUserId(discordName) != null ? Loc.T("DiagFoundInVoice", discordName)
+                              : Loc.T("DiagNotInVoice", discordName);
                     sb.AppendLine($"  {name}: {voice}");
                 }
                 return sb.ToString().TrimEnd();

@@ -21,8 +21,10 @@ namespace LoLProximityChat.Core.Audio
         private bool _ready;         // Discord sent READY on the current pipe
         private bool _linkRequested; // the user clicked "Link Discord": the AUTHORIZE popup may show
 
-        // Diagnostic : dernier état connu du lien Discord (raison de l'échec sinon)
-        public string Status { get; private set; } = "Non connecté";
+        // Last known state of the Discord link: a resource key the app translates, plus the raw error if any
+        public string Status { get; private set; } = "DiscordNotConnected";
+        public string StatusDetail { get; private set; } = "";
+        private void SetStatus(string key, string detail = "") { StatusDetail = detail; Status = key; }
         public bool IsPipeConnected => _pipe?.IsConnected == true;
         public bool IsAuthorized => _authorized;
 
@@ -87,11 +89,11 @@ namespace LoLProximityChat.Core.Audio
             if (_pipe == null)
             {
                 Console.WriteLine("[DISCORD RPC] Discord non trouvé");
-                Status = "Discord non trouvé (pipe discord-ipc absent)";
+                SetStatus("DiscordNotFound");
                 return;
             }
 
-            Status = "Pipe connecté, en attente d'autorisation";
+            SetStatus("DiscordWaitingAuth");
 
             await HandshakeAsync();
             _ = ReadLoopAsync(_cts.Token);
@@ -242,7 +244,7 @@ namespace LoLProximityChat.Core.Audio
                 catch (Exception ex)
                 {
                     Console.WriteLine($"[DISCORD RPC] Read error: {ex.Message}");
-                    Status = $"Pipe fermé : {ex.Message}";
+                    SetStatus("DiscordPipeClosed", ex.Message);
                     break;
                 }
             }
@@ -281,7 +283,7 @@ namespace LoLProximityChat.Core.Audio
                         authEvt.GetString() == "ERROR")
                     {
                         Console.WriteLine("[DISCORD RPC] Autorisation refusée");
-                        Status = $"Autorisation refusée : {ErrorMessage(root)}";
+                        SetStatus("DiscordAuthDenied", ErrorMessage(root));
                         return;
                     }
 
@@ -304,7 +306,7 @@ namespace LoLProximityChat.Core.Audio
                         authEvt2.GetString() == "ERROR")
                     {
                         Console.WriteLine("[DISCORD RPC] Authentification échouée");
-                        Status = $"Authentification échouée : {ErrorMessage(root)}";
+                        SetStatus("DiscordAuthFailed", ErrorMessage(root));
                         if (AccessToken == null) return;
                         AccessToken = null;
                         OnLinkChanged?.Invoke();
@@ -315,7 +317,7 @@ namespace LoLProximityChat.Core.Audio
 
                     Console.WriteLine("[DISCORD RPC] Authentifié ✓");
                     _authorized = true;
-                    Status = "Autorisé";
+                    SetStatus("DiscordAuthorized");
                     if (root.TryGetProperty("data", out var authData) && authData.TryGetProperty("user", out var me))
                         CurrentUser = new DiscordUser(
                             me.GetProperty("id").GetString() ?? "",
@@ -414,7 +416,7 @@ namespace LoLProximityChat.Core.Audio
                 if (!response.IsSuccessStatusCode)
                 {
                     Console.WriteLine($"[DISCORD RPC] Échange token échoué: {response.StatusCode}");
-                    Status = $"Échange de token échoué : HTTP {(int)response.StatusCode}";
+                    SetStatus("DiscordTokenFailed", $"HTTP {(int)response.StatusCode}");
                     return null;
                 }
 
@@ -427,7 +429,7 @@ namespace LoLProximityChat.Core.Audio
             catch (Exception ex)
             {
                 Console.WriteLine($"[DISCORD RPC] ExchangeCode erreur: {ex.Message}");
-                Status = $"Échange de token échoué : {ex.Message}";
+                SetStatus("DiscordTokenFailed", ex.Message);
                 return null;
             }
         }

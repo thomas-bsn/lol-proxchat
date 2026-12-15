@@ -16,7 +16,7 @@ public class DiscordRpcServiceTests
     {
         var rpc = NewService();
         Assert.False(rpc.IsAuthorized);
-        Assert.Equal("Non connecté", rpc.Status);
+        Assert.Equal("DiscordNotConnected", rpc.Status);
     }
 
     [Fact]
@@ -25,7 +25,7 @@ public class DiscordRpcServiceTests
         var rpc = NewService();
         await rpc.HandleMessageAsync("""{"cmd":"AUTHORIZE","evt":"ERROR","data":{"code":5000,"message":"OAuth2 Error: user denied"}}""");
         Assert.False(rpc.IsAuthorized);
-        Assert.Equal("Autorisation refusée : OAuth2 Error: user denied", rpc.Status);
+        Assert.Equal(("DiscordAuthDenied", "OAuth2 Error: user denied"), (rpc.Status, rpc.StatusDetail));
     }
 
     [Fact]
@@ -41,7 +41,7 @@ public class DiscordRpcServiceTests
         var rpc = new DiscordRpcService("client", app.Urls.First());
         await rpc.HandleMessageAsync("""{"cmd":"AUTHORIZE","data":{"code":"abc"}}""");
         Assert.False(rpc.IsAuthorized);
-        Assert.Equal("Échange de token échoué : HTTP 500", rpc.Status);
+        Assert.Equal(("DiscordTokenFailed", "HTTP 500"), (rpc.Status, rpc.StatusDetail));
     }
 
     [Fact]
@@ -50,7 +50,7 @@ public class DiscordRpcServiceTests
         var rpc = NewService();
         await rpc.HandleMessageAsync("""{"cmd":"AUTHENTICATE","evt":"ERROR","data":{"code":4009,"message":"Invalid access token"}}""");
         Assert.False(rpc.IsAuthorized);
-        Assert.Equal("Authentification échouée : Invalid access token", rpc.Status);
+        Assert.Equal(("DiscordAuthFailed", "Invalid access token"), (rpc.Status, rpc.StatusDetail));
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public class DiscordRpcServiceTests
         var rpc = NewService();
         await rpc.HandleMessageAsync("""{"cmd":"AUTHENTICATE","data":{"user":{"id":"42","username":"me","avatar":null}}}""");
         Assert.True(rpc.IsAuthorized);
-        Assert.Equal("Autorisé", rpc.Status);
+        Assert.Equal("DiscordAuthorized", rpc.Status);
     }
 
     [Fact]

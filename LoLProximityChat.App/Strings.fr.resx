@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Settings" xml:space="preserve"><value>Paramètres</value></data>
+  <data name="Close" xml:space="preserve"><value>Fermer</value></data>
+  <data name="FirstLaunchTitle" xml:space="preserve"><value>Entends tes amis quand ils sont proches sur la Faille.</value></data>
+  <data name="LinkDiscord" xml:space="preserve"><value>Lier Discord</value></data>
+  <data name="WaitingTitle" xml:space="preserve"><value>En attente d'une partie personnalisée</value></data>
+  <data name="Voice" xml:space="preserve"><value>Vocal</value></data>
+  <data name="Server" xml:space="preserve"><value>Serveur</value></data>
+  <data name="InYourVoiceChannel" xml:space="preserve"><value>DANS TON SALON VOCAL</value></data>
+  <data name="HasRiftVoice" xml:space="preserve"><value>A Rift Voice</value></data>
+  <data name="NeedsRiftVoice" xml:space="preserve"><value>N'a pas Rift Voice</value></data>
+  <data name="TryWithoutLeague" xml:space="preserve"><value>Essayer sans League</value></data>
+  <data name="Talking" xml:space="preserve"><value>Parle</value></data>
+  <data name="YourTeam" xml:space="preserve"><value>TON ÉQUIPE</value></data>
+  <data name="EnemyTeam" xml:space="preserve"><value>ÉQUIPE ENNEMIE</value></data>
+  <data name="ProximityOn" xml:space="preserve"><value>Proximité activée</value></data>
+  <data name="ProximityOff" xml:space="preserve"><value>Proximité désactivée</value></data>
+  <data name="Room" xml:space="preserve"><value>Salon {0}</value></data>
+  <data name="TestModeTitle" xml:space="preserve"><value>Mode test</value></data>
+  <data name="TestModeHint" xml:space="preserve"><value>Les amis en mode test t'entendent comme si vous étiez tous au milieu de la carte.</value></data>
+  <data name="StopTest" xml:space="preserve"><value>Arrêter le test</value></data>
+  <data name="TryAgain" xml:space="preserve"><value>Réessayer</value></data>
+  <data name="DiscordClosedTitle" xml:space="preserve"><value>Discord est fermé</value></data>
+  <data name="DiscordClosedCause" xml:space="preserve"><value>Rift Voice règle le volume de tes amis via l'app Discord, et elle n'est pas lancée sur ce PC.</value></data>
+  <data name="DiscordClosedFix" xml:space="preserve"><value>Ouvre Discord, puis réessaie.</value></data>
+  <data name="ServerUnreachableTitle" xml:space="preserve"><value>Impossible de joindre le serveur Rift Voice</value></data>
+  <data name="ServerUnreachableCause" xml:space="preserve"><value>Le serveur n'a pas répondu.</value></data>
+  <data name="ServerUnreachableFix" xml:space="preserve"><value>Vérifie ta connexion internet et l'adresse du serveur dans les Paramètres, puis réessaie.</value></data>
+  <data name="NotInVoiceTitle" xml:space="preserve"><value>Tu n'es pas dans un salon vocal</value></data>
+  <data name="NotInVoiceCause" xml:space="preserve"><value>La proximité ne marche qu'avec les personnes de ton salon vocal Discord.</value></data>
+  <data name="NotInVoiceFix" xml:space="preserve"><value>Rejoins le salon vocal de tes amis dans Discord.</value></data>
+  <data name="Linked" xml:space="preserve"><value>Lié</value></data>
+  <data name="NotLinked" xml:space="preserve"><value>Non lié</value></data>
+  <data name="Connecting" xml:space="preserve"><value>Connexion…</value></data>
+  <data name="Connected" xml:space="preserve"><value>Connecté</value></data>
+  <data name="Unreachable" xml:space="preserve"><value>Injoignable</value></data>
+  <data name="VoiceCount" xml:space="preserve"><value>{0} dans ton salon</value></data>
+  <data name="NotInVoiceChannel" xml:space="preserve"><value>Pas dans un salon vocal</value></data>
+  <data name="Language" xml:space="preserve"><value>Langue</value></data>
+  <data name="Unlink" xml:space="preserve"><value>Délier</value></data>
+  <data name="Volumes" xml:space="preserve"><value>Volumes</value></data>
+  <data name="RestoreVolumes" xml:space="preserve"><value>Rétablir les volumes après une partie</value></data>
+  <data name="Minimap" xml:space="preserve"><value>Minimap</value></data>
+  <data name="Recalibrate" xml:space="preserve"><value>Recalibrer</value></data>
+  <data name="Change" xml:space="preserve"><value>Changer</value></data>
+  <data name="Diagnostics" xml:space="preserve"><value>Diagnostic</value></data>
+  <data name="DiagnosticsHint" xml:space="preserve"><value>Détail des connexions en direct</value></data>
+  <data name="Open" xml:space="preserve"><value>Ouvrir</value></data>
+  <data name="MinimapManual" xml:space="preserve"><value>Calibrée à la main</value></data>
+  <data name="MinimapFromLeague" xml:space="preserve"><value>Depuis League : {0}</value></data>
+  <data name="MinimapNotFound" xml:space="preserve"><value>Réglages de League introuvables, {0} par défaut</value></data>
+  <data name="MinimapBottomLeft" xml:space="preserve"><value>en bas à gauche, taille {0}</value></data>
+  <data name="MinimapBottomRight" xml:space="preserve"><value>en bas à droite, taille {0}</value></data>
+  <data name="ServerSaved" xml:space="preserve"><value>Enregistré.</value></data>
+  <data name="ServerSavedRestart" xml:space="preserve"><value>Enregistré. Relance Rift Voice pour utiliser le nouveau serveur.</value></data>
+  <data name="CalibrationWindowTitle" xml:space="preserve"><value>Rift Voice · Calibrage de la minimap</value></data>
+  <data name="CalibrationTitle" xml:space="preserve"><value>Calibrage de la minimap</value></data>
+  <data name="CalibrationPosition" xml:space="preserve"><value>X : {0}  Y : {1}  Taille : {2} px</value></data>
+  <data name="PositionX" xml:space="preserve"><value>Position X</value></data>
+  <data name="PositionY" xml:space="preserve"><value>Position Y</value></data>
+  <data name="Size" xml:space="preserve"><value>Taille</value></data>
+  <data name="Reset" xml:space="preserve"><value>Réinitialiser</value></data>
+  <data name="Save" xml:space="preserve"><value>Enregistrer</value></data>
+  <data name="CalibrationSaved" xml:space="preserve"><value>Enregistré. Effectif dès la prochaine partie.</value></data>
+  <data name="CalibrationReset" xml:space="preserve"><value>Retour aux réglages de minimap de League</value></data>
+  <data name="DiagnosticsWindowTitle" xml:space="preserve"><value>Rift Voice · Diagnostic</value></data>
+  <data name="DiagServer" xml:space="preserve"><value>Serveur : {0} · salon {1}</value></data>
+  <data name="DiagError" xml:space="preserve"><value>  erreur : {0}</value></data>
+  <data name="DiagTracker" xml:space="preserve"><value>Suivi : {0} · position {1}</value></data>
+  <data name="TrackerScanning" xml:space="preserve"><value>recherche</value></data>
+  <data name="TrackerLocked" xml:space="preserve"><value>verrouillé</value></data>
+  <data name="DiagDiscord" xml:space="preserve"><value>Discord : pipe {0} · {1}</value></data>
+  <data name="DiagVoice" xml:space="preserve"><value>Vocal : {0}</value></data>
+  <data name="DiagNoMembers" xml:space="preserve"><value>personne</value></data>
+  <data name="DiagProximity" xml:space="preserve"><value>Proximité : {0}</value></data>
+  <data name="On" xml:space="preserve"><value>activée</value></data>
+  <data name="Off" xml:space="preserve"><value>désactivée</value></data>
+  <data name="ConnectedLower" xml:space="preserve"><value>connecté</value></data>
+  <data name="Disconnected" xml:space="preserve"><value>déconnecté</value></data>
+  <data name="DiagNoDiscord" xml:space="preserve"><value>pas de Discord</value></data>
+  <data name="DiagFoundInVoice" xml:space="preserve"><value>{0} trouvé en vocal</value></data>
+  <data name="DiagNotInVoice" xml:space="preserve"><value>{0} pas en vocal</value></data>
+  <data name="DiscordNotConnected" xml:space="preserve"><value>Non connecté</value></data>
+  <data name="DiscordNotFound" xml:space="preserve"><value>Discord introuvable</value></data>
+  <data name="DiscordWaitingAuth" xml:space="preserve"><value>En attente d'autorisation</value></data>
+  <data name="DiscordPipeClosed" xml:space="preserve"><value>Connexion à Discord perdue : {0}</value></data>
+  <data name="DiscordAuthDenied" xml:space="preserve"><value>Autorisation refusée : {0}</value></data>
+  <data name="DiscordAuthFailed" xml:space="preserve"><value>Connexion échouée : {0}</value></data>
+  <data name="DiscordAuthorized" xml:space="preserve"><value>Autorisé</value></data>
+  <data name="DiscordTokenFailed" xml:space="preserve"><value>Échange de token échoué : {0}</value></data>
+</root>

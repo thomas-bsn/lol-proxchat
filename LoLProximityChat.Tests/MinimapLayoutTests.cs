@@ -51,8 +51,8 @@ public class MinimapLayoutTests
         => Assert.InRange(new MinimapLayout(scale, false).Region(0, 0, height * 16 / 9, height).Size, measured - 15, measured + 15);
 
     [Theory]
-    [InlineData(1f, false, "bottom right, size 33")]
-    [InlineData(3f, true, "bottom left, size 100")]
-    public void Describes_the_setting_as_league_shows_it(float scale, bool flip, string expected)
-        => Assert.Equal(expected, new MinimapLayout(scale, flip).Describe());
+    [InlineData(1f, 33)]
+    [InlineData(3f, 100)]
+    public void Slider_size_is_the_one_league_shows(float scale, int expected)
+        => Assert.Equal(expected, new MinimapLayout(scale, false).SliderSize);
 }

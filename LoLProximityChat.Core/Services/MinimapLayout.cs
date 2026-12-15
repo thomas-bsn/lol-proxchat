@@ -19,8 +19,8 @@ namespace LoLProximityChat.Core.Services
             return (windowX + x, windowY + windowH - inset - size, size);
         }
 
-        public string Describe()
-            => $"bottom {(Flip ? "left" : "right")}, size {(int)Math.Round(Scale / 0.03f)}";
+        // The "Minimap scale" slider value League's options show (0–100)
+        public int SliderSize => (int)Math.Round(Scale / 0.03f);
 
         public static MinimapLayout? FromPersistedSettings(string json)
         {

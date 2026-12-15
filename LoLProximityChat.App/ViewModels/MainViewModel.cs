@@ -3,6 +3,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using LoLProximityChat.App.Localization;
 using LoLProximityChat.Core.Models;
 using LoLProximityChat.Core.Services;
 
@@ -46,9 +47,9 @@ namespace LoLProximityChat.App.ViewModels
         private bool _lolInGame;
 
         // ── Waiting screen status lines ───────────────────────────────────────
-        [ObservableProperty] private string _discordStatusText = "Connecting…";
+        [ObservableProperty] private string _discordStatusText = "";
         [ObservableProperty] private string _voiceStatusText   = "—";
-        [ObservableProperty] private string _serverStatusText  = "Connecting…";
+        [ObservableProperty] private string _serverStatusText  = "";
         [ObservableProperty] private bool _discordOk;
         [ObservableProperty] private bool _voiceOk;
         [ObservableProperty] private bool _serverOk;
@@ -62,7 +63,7 @@ namespace LoLProximityChat.App.ViewModels
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(ProximityText))]
         private bool _proximityEnabled = true;
-        public string ProximityText => ProximityEnabled ? "Proximity on" : "Proximity off";
+        public string ProximityText => Loc.T(ProximityEnabled ? "ProximityOn" : "ProximityOff");
 
         partial void OnProximityEnabledChanged(bool value) => Session.ProximityEnabled = value;
 
@@ -73,25 +74,25 @@ namespace LoLProximityChat.App.ViewModels
         // ── Problem ───────────────────────────────────────────────────────────
         public string ProblemTitle => Problem switch
         {
-            AppProblem.DiscordClosed     => "Discord is closed",
-            AppProblem.ServerUnreachable => "Can't reach the Rift Voice server",
-            AppProblem.NotInVoiceChannel => "You're not in a voice channel",
+            AppProblem.DiscordClosed     => Loc.T("DiscordClosedTitle"),
+            AppProblem.ServerUnreachable => Loc.T("ServerUnreachableTitle"),
+            AppProblem.NotInVoiceChannel => Loc.T("NotInVoiceTitle"),
             _ => ""
         };
 
         public string ProblemCause => Problem switch
         {
-            AppProblem.DiscordClosed     => "Rift Voice changes your friends' volumes through the Discord app, and it isn't running on this PC.",
-            AppProblem.ServerUnreachable => Session.ServerError ?? "The server didn't answer.",
-            AppProblem.NotInVoiceChannel => "Proximity only works on the people in your Discord voice channel.",
+            AppProblem.DiscordClosed     => Loc.T("DiscordClosedCause"),
+            AppProblem.ServerUnreachable => Session.ServerError ?? Loc.T("ServerUnreachableCause"), // raw error: technical, not translated
+            AppProblem.NotInVoiceChannel => Loc.T("NotInVoiceCause"),
             _ => ""
         };
 
         public string ProblemFix => Problem switch
         {
-            AppProblem.DiscordClosed     => "Open Discord, then try again.",
-            AppProblem.ServerUnreachable => "Check your internet connection and the server address in Settings, then try again.",
-            AppProblem.NotInVoiceChannel => "Join the voice channel of your friends in Discord.",
+            AppProblem.DiscordClosed     => Loc.T("DiscordClosedFix"),
+            AppProblem.ServerUnreachable => Loc.T("ServerUnreachableFix"),
+            AppProblem.NotInVoiceChannel => Loc.T("NotInVoiceFix"),
             _ => ""
         };
 
@@ -113,6 +114,12 @@ namespace LoLProximityChat.App.ViewModels
 
             _lobbyPoller.OnLobbyChanged += l => Dispatcher.UIThread.Post(() => OnLobbyChangedAsync(l).LogErrors("Lobby"));
             _lobbyPoller.Start();
+
+            Loc.Changed += () =>
+            {
+                OnPropertyChanged(string.Empty); // getters (problem texts, proximity) read the new language
+                Refresh();
+            };
 
             _refreshTimer.Tick += (_, _) => Refresh();
             _refreshTimer.Start();
@@ -137,24 +144,24 @@ namespace LoLProximityChat.App.ViewModels
             OnPropertyChanged(nameof(LocalPlayerName));
 
             IsDiscordLinked = Session.DiscordLinked;
-            DiscordAccountText = Session.DiscordUser?.Username ?? (Session.DiscordLinked ? "Linked" : "Not linked");
+            DiscordAccountText = Session.DiscordUser?.Username ?? Loc.T(Session.DiscordLinked ? "Linked" : "NotLinked");
             DiscordOk = Session.DiscordRunning;
             DiscordStatusText = Session.DiscordStatus;
             ServerOk = Session.ServerConnected;
-            ServerStatusText = Session.ServerConnected ? "Connected"
-                             : Session.ConnectionChecked ? "Unreachable" : "Connecting…";
+            ServerStatusText = Loc.T(Session.ServerConnected ? "Connected"
+                             : Session.ConnectionChecked ? "Unreachable" : "Connecting");
             VoiceOk = Session.InVoiceChannel == true;
             VoiceStatusText = Session.InVoiceChannel switch
             {
-                true  => $"{Session.VoiceMemberNames.Count} in your channel",
-                false => "Not in a voice channel",
+                true  => Loc.T("VoiceCount", Session.VoiceMemberNames.Count),
+                false => Loc.T("NotInVoiceChannel"),
                 null  => "—"
             };
             var members = ScreenRules.VoiceRoster(
                 Session.VoiceMemberNames, Session.RoomDiscordNames, Session.MyDiscordUsername);
             if (!members.SequenceEqual(VoiceMembers)) VoiceMembers = members;
 
-            RoomText = Session.CurrentGameId == "" ? "" : $"Room {Session.CurrentGameId}";
+            RoomText = Session.CurrentGameId == "" ? "" : Loc.T("Room", Session.CurrentGameId);
             DiagnosticText = Session.DiagnosticText;
         }
 

@@ -1,9 +1,10 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:LoLProximityChat.App.ViewModels"
+        xmlns:l="using:LoLProximityChat.App.Localization"
         x:Class="LoLProximityChat.App.Views.DiagnosticsWindow"
         x:DataType="vm:MainViewModel"
-        Title="Rift Voice · Diagnostics" Width="560" Height="420"
+        Title="{l:Tr DiagnosticsWindowTitle}" Width="560" Height="420"
         Icon="avares://RiftVoice/Assets/icon.ico">
     <!-- Refreshed every second by MainViewModel -->
     <Border Classes="surface" Margin="16">

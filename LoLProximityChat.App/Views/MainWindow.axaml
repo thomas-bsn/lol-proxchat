@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:LoLProximityChat.App.ViewModels"
+        xmlns:l="using:LoLProximityChat.App.Localization"
         xmlns:core="using:LoLProximityChat.Core.Services"
         x:Class="LoLProximityChat.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
@@ -36,7 +37,7 @@
                         <!-- IsTalking is only ever true on ally cards (#13) -->
                         <Border IsVisible="{Binding IsTalking}" Background="{StaticResource AccentBrush}" CornerRadius="4"
                                 Padding="6,2" Margin="8" HorizontalAlignment="Right" VerticalAlignment="Top">
-                            <TextBlock Text="Talking" FontSize="11" FontWeight="SemiBold" Foreground="#0F1116"/>
+                            <TextBlock Text="{l:Tr Talking}" FontSize="11" FontWeight="SemiBold" Foreground="#0F1116"/>
                         </Border>
                     </Panel>
                     <Grid ColumnDefinitions="Auto,*" Margin="10,0,10,10">
@@ -67,7 +68,7 @@
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="24,16,16,0">
             <TextBlock Classes="h2" Text="RIFT VOICE" VerticalAlignment="Center" LetterSpacing="1"/>
             <Button Grid.Column="1" Classes="icon" Command="{Binding ToggleSettingsCommand}"
-                    ToolTip.Tip="Settings" AutomationProperties.Name="Settings">
+                    ToolTip.Tip="{l:Tr Settings}" AutomationProperties.Name="{l:Tr Settings}">
                 <Path Classes="icon" Data="{StaticResource GearIcon}"/>
             </Button>
         </Grid>
@@ -98,16 +99,16 @@
                 </Rectangle>
                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="24" MaxWidth="560">
                     <TextBlock Classes="title" FontSize="44" TextAlignment="Center" TextWrapping="Wrap"
-                               Text="Hear your friends when they're close on the Rift."/>
+                               Text="{l:Tr FirstLaunchTitle}"/>
                     <Button Classes="primary" HorizontalAlignment="Center" Padding="28,12" FontSize="16"
-                            Content="Link Discord" Command="{Binding LinkDiscordCommand}"/>
+                            Content="{l:Tr LinkDiscord}" Command="{Binding LinkDiscordCommand}"/>
                 </StackPanel>
             </Panel>
 
             <!-- 2. Waiting for a custom game -->
             <StackPanel IsVisible="{Binding IsWaiting}" Margin="24" Spacing="20" MaxWidth="640"
                         VerticalAlignment="Center">
-                <TextBlock Classes="title" Text="Waiting for a custom game"/>
+                <TextBlock Classes="title" Text="{l:Tr WaitingTitle}"/>
                 <Border Classes="surface">
                     <Grid ColumnDefinitions="Auto,Auto,*" RowDefinitions="Auto,Auto,Auto">
                         <Ellipse Classes="dot" Classes.ok="{Binding DiscordOk}" Margin="0,0,10,0"/>
@@ -115,17 +116,17 @@
                         <TextBlock Grid.Column="2" Classes="secondary" Text="{Binding DiscordStatusText}" TextTrimming="CharacterEllipsis"/>
 
                         <Ellipse Grid.Row="1" Classes="dot" Classes.ok="{Binding VoiceOk}" Margin="0,12,10,0"/>
-                        <TextBlock Grid.Row="1" Grid.Column="1" Text="Voice" FontWeight="SemiBold" Margin="0,12,0,0"/>
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{l:Tr Voice}" FontWeight="SemiBold" Margin="0,12,0,0"/>
                         <TextBlock Grid.Row="1" Grid.Column="2" Classes="secondary" Text="{Binding VoiceStatusText}" Margin="0,12,0,0"/>
 
                         <Ellipse Grid.Row="2" Classes="dot" Classes.ok="{Binding ServerOk}" Margin="0,12,10,0"/>
-                        <TextBlock Grid.Row="2" Grid.Column="1" Text="Server" FontWeight="SemiBold" Margin="0,12,0,0"/>
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{l:Tr Server}" FontWeight="SemiBold" Margin="0,12,0,0"/>
                         <TextBlock Grid.Row="2" Grid.Column="2" Classes="secondary" Text="{Binding ServerStatusText}" Margin="0,12,0,0"/>
                     </Grid>
                 </Border>
                 <!-- Voice channel members: those in our custom lobby room have the app -->
                 <StackPanel Spacing="8">
-                    <TextBlock Classes="secondary" Text="IN YOUR VOICE CHANNEL" FontSize="12" LetterSpacing="1"/>
+                    <TextBlock Classes="secondary" Text="{l:Tr InYourVoiceChannel}" FontSize="12" LetterSpacing="1"/>
                     <ItemsControl ItemsSource="{Binding VoiceMembers}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
@@ -135,9 +136,9 @@
                                 <Border Classes="surface" Padding="10,6" Margin="0,0,8,8">
                                     <StackPanel>
                                         <TextBlock Text="{Binding Name}"/>
-                                        <TextBlock Text="Has Rift Voice" FontSize="12" Foreground="{StaticResource AccentBrush}"
+                                        <TextBlock Text="{l:Tr HasRiftVoice}" FontSize="12" Foreground="{StaticResource AccentBrush}"
                                                    IsVisible="{Binding HasRiftVoice}"/>
-                                        <TextBlock Text="Needs Rift Voice" FontSize="12" Classes="secondary"
+                                        <TextBlock Text="{l:Tr NeedsRiftVoice}" FontSize="12" Classes="secondary"
                                                    IsVisible="{Binding !HasRiftVoice}"/>
                                     </StackPanel>
                                 </Border>
@@ -145,7 +146,7 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </StackPanel>
-                <Button Classes="primary" Content="Try it without League"
+                <Button Classes="primary" Content="{l:Tr TryWithoutLeague}"
                         Command="{Binding TryWithoutLeagueCommand}" IsEnabled="{Binding !IsBusy}"/>
             </StackPanel>
 
@@ -156,7 +157,7 @@
                     <ToggleButton Grid.Column="1" Content="{Binding ProximityText}"
                                   IsChecked="{Binding ProximityEnabled}"/>
                 </Grid>
-                <TextBlock Grid.Row="1" Classes="secondary" Text="YOUR TEAM" FontSize="12" LetterSpacing="1" Margin="6,0"/>
+                <TextBlock Grid.Row="1" Classes="secondary" Text="{l:Tr YourTeam}" FontSize="12" LetterSpacing="1" Margin="6,0"/>
                 <ItemsControl Grid.Row="2" ItemsSource="{Binding Allies}" ItemTemplate="{StaticResource PlayerCardTemplate}">
                     <ItemsControl.Resources>
                         <SolidColorBrush x:Key="TeamBrush" Color="#4F8DF7"/>
@@ -165,7 +166,7 @@
                         <ItemsPanelTemplate><UniformGrid Columns="5" Rows="1"/></ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                 </ItemsControl>
-                <TextBlock Grid.Row="3" Classes="secondary" Text="ENEMY TEAM" FontSize="12" LetterSpacing="1" Margin="6,8,6,0"/>
+                <TextBlock Grid.Row="3" Classes="secondary" Text="{l:Tr EnemyTeam}" FontSize="12" LetterSpacing="1" Margin="6,8,6,0"/>
                 <ItemsControl Grid.Row="4" ItemsSource="{Binding Enemies}" ItemTemplate="{StaticResource PlayerCardTemplate}">
                     <ItemsControl.Resources>
                         <SolidColorBrush x:Key="TeamBrush" Color="#F0525A"/>
@@ -180,10 +181,10 @@
             <Grid IsVisible="{Binding IsTestMode}" RowDefinitions="Auto,Auto,*" Margin="24">
                 <Grid ColumnDefinitions="*,Auto">
                     <StackPanel>
-                        <TextBlock Classes="title" Text="Test mode"/>
-                        <TextBlock Classes="secondary" Text="Friends in test mode hear you as if you all stood in the middle of the map."/>
+                        <TextBlock Classes="title" Text="{l:Tr TestModeTitle}"/>
+                        <TextBlock Classes="secondary" Text="{l:Tr TestModeHint}"/>
                     </StackPanel>
-                    <Button Grid.Column="1" Classes="primary" Content="Stop test" VerticalAlignment="Center"
+                    <Button Grid.Column="1" Classes="primary" Content="{l:Tr StopTest}" VerticalAlignment="Center"
                             Command="{Binding StopTestCommand}" IsEnabled="{Binding !IsBusy}"/>
                 </Grid>
                 <ContentControl Grid.Row="1" Width="200" HorizontalAlignment="Left" Margin="0,20,0,0"
@@ -203,7 +204,7 @@
                 <Border Classes="surface">
                     <TextBlock Text="{Binding ProblemFix}" TextWrapping="Wrap"/>
                 </Border>
-                <Button Classes="primary" Content="Try again" Command="{Binding TryAgainCommand}" IsEnabled="{Binding !IsBusy}"/>
+                <Button Classes="primary" Content="{l:Tr TryAgain}" Command="{Binding TryAgainCommand}" IsEnabled="{Binding !IsBusy}"/>
             </StackPanel>
 
             <!-- 6. Settings, over the current screen -->
@@ -212,14 +213,17 @@
                         HorizontalAlignment="Right" VerticalAlignment="Top">
                     <StackPanel Spacing="20" x:DataType="vm:MainViewModel">
                         <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Classes="title" Text="Settings"/>
-                            <Button Grid.Column="1" Content="Close" Command="{Binding ToggleSettingsCommand}"/>
+                            <TextBlock Classes="title" Text="{l:Tr Settings}"/>
+                            <Button Grid.Column="1" Content="{l:Tr Close}" Command="{Binding ToggleSettingsCommand}"/>
                         </Grid>
 
-                        <!-- Language picker comes with #15 -->
-                        <Grid ColumnDefinitions="140,*">
-                            <TextBlock Text="Language" FontWeight="SemiBold"/>
-                            <TextBlock Grid.Column="1" Classes="secondary" Text="English"/>
+                        <!-- Language names stay in their own language (index = AppLanguage.All) -->
+                        <Grid ColumnDefinitions="140,*" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel">
+                            <TextBlock Text="{l:Tr Language}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <ComboBox Grid.Column="1" SelectedIndex="{Binding LanguageIndex}">
+                                <ComboBoxItem Content="English"/>
+                                <ComboBoxItem Content="Français"/>
+                            </ComboBox>
                         </Grid>
 
                         <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto">
@@ -227,34 +231,34 @@
                             <Grid Grid.Column="1" ColumnDefinitions="*,Auto">
                                 <TextBlock Classes="secondary" Text="{Binding DiscordAccountText}" VerticalAlignment="Center"
                                            TextTrimming="CharacterEllipsis"/>
-                                <Button Grid.Column="1" Content="Unlink" Margin="8,0,0,0" Command="{Binding UnlinkDiscordCommand}"
+                                <Button Grid.Column="1" Content="{l:Tr Unlink}" Margin="8,0,0,0" Command="{Binding UnlinkDiscordCommand}"
                                         IsVisible="{Binding IsDiscordLinked}"/>
                             </Grid>
                         </Grid>
 
                         <Grid ColumnDefinitions="140,*" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel">
-                            <TextBlock Text="Volumes" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                            <CheckBox Grid.Column="1" Content="Restore volumes after a game" IsChecked="{Binding RestoreVolumes}"/>
+                            <TextBlock Text="{l:Tr Volumes}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <CheckBox Grid.Column="1" Content="{l:Tr RestoreVolumes}" IsChecked="{Binding RestoreVolumes}"/>
                         </Grid>
 
                         <Grid ColumnDefinitions="140,*,Auto" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel">
-                            <TextBlock Text="Minimap" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock Text="{l:Tr Minimap}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding MinimapStatus}" VerticalAlignment="Center"/>
-                            <Button Grid.Column="2" Content="Recalibrate" Click="OnRecalibrate"/>
+                            <Button Grid.Column="2" Content="{l:Tr Recalibrate}" Click="OnRecalibrate"/>
                         </Grid>
 
                         <Grid ColumnDefinitions="140,*,Auto" RowDefinitions="Auto,Auto" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel">
-                            <TextBlock Text="Server" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock Text="{l:Tr Server}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             <TextBox Grid.Column="1" Text="{Binding ServerUrl}"/>
-                            <Button Grid.Column="2" Content="Change" Margin="8,0,0,0" Command="{Binding ChangeServerCommand}"/>
+                            <Button Grid.Column="2" Content="{l:Tr Change}" Margin="8,0,0,0" Command="{Binding ChangeServerCommand}"/>
                             <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Classes="secondary" FontSize="12"
                                        Text="{Binding ServerStatus}" Margin="0,6,0,0"/>
                         </Grid>
 
                         <Grid ColumnDefinitions="140,*,Auto">
-                            <TextBlock Text="Diagnostics" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="1" Classes="secondary" Text="Live connection details" VerticalAlignment="Center"/>
-                            <Button Grid.Column="2" Content="Open" Click="OnOpenDiagnostics"/>
+                            <TextBlock Text="{l:Tr Diagnostics}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Classes="secondary" Text="{l:Tr DiagnosticsHint}" VerticalAlignment="Center"/>
+                            <Button Grid.Column="2" Content="{l:Tr Open}" Click="OnOpenDiagnostics"/>
                         </Grid>
                     </StackPanel>
                 </Border>
