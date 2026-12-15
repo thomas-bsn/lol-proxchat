@@ -14,6 +14,10 @@ namespace LoLProximityChat.Core.Models
         [JsonPropertyName("rawChampionName")]
         public string RawChampionName { get; set; } = "";
 
+        // Skin number (Data Dragon's "num"), 0 = base skin
+        [JsonPropertyName("skinID")]
+        public int SkinId { get; set; }
+
         [JsonPropertyName("team")]
         public string Team { get; set; } = ""; // "ORDER" | "CHAOS"
 

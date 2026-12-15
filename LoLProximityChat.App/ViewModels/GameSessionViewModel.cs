@@ -41,6 +41,14 @@ namespace LoLProximityChat.App.ViewModels
         public bool? InVoiceChannel { get; private set; }
         public IReadOnlyCollection<string> VoiceMemberNames => _discord.VoiceMembers.Keys;
 
+        // The Discord account of a LoL player, if they are in our voice channel
+        public DiscordUser? FindVoiceUser(string lolName)
+        {
+            var discordName = lolName == _localPlayerName ? MyDiscordUsername
+                : _discordMapping.GetValueOrDefault(lolName, "");
+            return discordName == "" ? null : _discord.FindVoiceUser(discordName);
+        }
+
         // Proximity off: volumes go back to 100 % and server updates are ignored
         private bool _proximityEnabled = true;
         public bool ProximityEnabled

@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -7,8 +8,8 @@ using LoLProximityChat.Core.Services;
 
 namespace LoLProximityChat.App.ViewModels
 {
-    // Splash art comes with #20; until then the card shows a team-tinted placeholder.
-    public record PlayerCard(string ChampionName, string SummonerName, bool IsDead, bool IsLocal);
+    // Splash / Avatar are null until downloaded (or if unavailable): the card shows a team-tinted placeholder.
+    public record PlayerCard(string ChampionName, string SummonerName, bool IsDead, bool IsLocal, Bitmap? Splash, Bitmap? Avatar);
 
     public partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
@@ -230,13 +231,38 @@ namespace LoLProximityChat.App.ViewModels
             var myTeam = state.LocalPlayer?.Team ?? "ORDER";
             List<PlayerCard> Cards(bool mine) => state.Players
                 .Where(p => (p.Team == myTeam) == mine)
-                .Select(p => new PlayerCard(p.ChampionName, p.SummonerName, p.IsDead, p.IsLocalPlayer))
+                .Select(p => new PlayerCard(p.ChampionName, p.SummonerName, p.IsDead, p.IsLocalPlayer,
+                    Art(CardArt.SplashUrls(p.RawChampionName, p.SkinId)),
+                    Session.FindVoiceUser(p.SummonerName) is { } user ? Art([CardArt.AvatarUrl(user)]) : null))
                 .ToList();
 
             var allies  = Cards(true);
             var enemies = Cards(false);
             if (!allies.SequenceEqual(Allies))   Allies  = allies;
             if (!enemies.SequenceEqual(Enemies)) Enemies = enemies;
+        }
+
+        private static readonly HttpClient ArtHttp = new() { Timeout = TimeSpan.FromSeconds(10) };
+        private static readonly string ArtCacheDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RiftVoice", "art");
+        private readonly Dictionary<string, Task<string?>> _artFetches = new();
+        private readonly Dictionary<string, Bitmap?> _artBitmaps = new();
+
+        // null until the download ends: cards are rebuilt on every Live API tick, which picks it up.
+        // shortcut: a failed download is not retried until the app restarts, retry on game start if it bites.
+        private Bitmap? Art(IReadOnlyList<string> urls)
+        {
+            if (urls.Count == 0) return null;
+            if (!_artFetches.TryGetValue(urls[0], out var fetch))
+                _artFetches[urls[0]] = fetch = CardArt.FetchAsync(urls, ArtCacheDir, ArtHttp);
+            if (!fetch.IsCompletedSuccessfully || fetch.Result is not { } path) return null;
+            if (!_artBitmaps.TryGetValue(path, out var bitmap))
+            {
+                try { bitmap = new Bitmap(path); }
+                catch (Exception ex) { Console.WriteLine($"[CardArt] {path}: {ex.Message}"); }
+                _artBitmaps[path] = bitmap;
+            }
+            return bitmap;
         }
 
         public async ValueTask DisposeAsync()
