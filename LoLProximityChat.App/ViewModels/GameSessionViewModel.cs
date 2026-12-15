@@ -17,9 +17,11 @@ namespace LoLProximityChat.App.ViewModels
         private Dictionary<string, string> _discordMapping = new();
 
         // Read on use: Settings can link a Discord account while the app runs
-        private static string MyDiscordUsername => AppConfig.Load().MyDiscordUsername;
+        public static string MyDiscordUsername => AppConfig.Load().MyDiscordUsername;
 
         private string _currentGameId = "";
+        private bool _inLobbyRoom;  // room joined from the custom lobby, before the game loads
+        private bool _modelLoaded;
         private string _localPlayerName = "";
         public string LocalPlayerName => _localPlayerName;
         public string CurrentGameId => _currentGameId;
@@ -36,6 +38,8 @@ namespace LoLProximityChat.App.ViewModels
         public string DiscordStatus => _discord.Status;
         public bool? InVoiceChannel { get; private set; }
         public IReadOnlyCollection<string> VoiceMemberNames => _discord.VoiceMembers.Keys;
+        // Discord usernames of the players in our room: they have Rift Voice
+        public IEnumerable<string> RoomDiscordNames => _discordMapping.Values;
 
         // Proximity off: volumes go back to 100 % and server updates are ignored
         private bool _proximityEnabled = true;
@@ -92,7 +96,12 @@ namespace LoLProximityChat.App.ViewModels
                     AddRoomPlayer(name);
             });
 
-            _signalR.OnPlayerLeft += playerName => Dispatcher.UIThread.Post(() => RoomPlayers.Remove(playerName));
+            _signalR.OnPlayerLeft += playerName =>
+            {
+                // the server only resends the mapping on join; copy so readers never see a dictionary being changed
+                _discordMapping = _discordMapping.Where(kv => kv.Key != playerName).ToDictionary(kv => kv.Key, kv => kv.Value);
+                Dispatcher.UIThread.Post(() => RoomPlayers.Remove(playerName));
+            };
 
             _signalR.OnConnectionChanged += connected => ServerConnected = connected;
 
@@ -129,10 +138,11 @@ namespace LoLProximityChat.App.ViewModels
 
         public async Task StartTestModeAsync()
         {
-            if (_testCts != null || _currentGameId != "") return;
+            if (_testCts != null || (_currentGameId != "" && !_inLobbyRoom)) return;
             await EnsureConnectedAsync();
-            if (_testCts != null || _currentGameId != "") return; // a real game may have been joined meanwhile
+            if (_testCts != null || (_currentGameId != "" && !_inLobbyRoom)) return; // a real game may have been joined meanwhile
 
+            _inLobbyRoom = false; // joining TEST leaves the lobby room (server side)
             _localPlayerName = MyDiscordUsername != "" ? MyDiscordUsername : Environment.UserName;
             _currentGameId = TestMode.Room;
             _testCts = new CancellationTokenSource();
@@ -154,15 +164,15 @@ namespace LoLProximityChat.App.ViewModels
         {
             await EnsureConnectedAsync();
 
-            var gameId = _currentGameId == "" ? GameRoom.TryGetGameId(state.Players, state.LocalPlayerName) : null;
-            if (gameId != null)
+            // Usually the lobby room already: then nothing to join
+            var gameId = GameRoom.TryGetGameId(state.Players, state.LocalPlayerName);
+            if (gameId != null && gameId != _currentGameId)
+                await JoinRoomAsync(gameId, state.LocalPlayerName);
+            if (gameId != null) _inLobbyRoom = false;
+
+            if (gameId != null && !_modelLoaded)
             {
-                _localPlayerName = state.LocalPlayerName;
-                _currentGameId = gameId;
-                Console.WriteLine($"[JOIN] room {gameId}");
-
-                await _signalR.JoinGameAsync(_currentGameId, _localPlayerName, MyDiscordUsername);
-
+                _modelLoaded = true;
                 _tracker.LoadModel(
                     System.IO.Path.Combine(AppContext.BaseDirectory, "Core", "Models", "champion_classifier.onnx"),
                     System.IO.Path.Combine(AppContext.BaseDirectory, "Core", "Models", "champion_labels.json"),
@@ -179,6 +189,34 @@ namespace LoLProximityChat.App.ViewModels
                 Console.WriteLine($"[TRACK] X={pos.Value.x:F0} Y={pos.Value.y:F0}");
                 await _signalR.UpdatePositionAsync(pos.Value.x, pos.Value.y);
             }
+        }
+
+        // Called every LCU poll while no game runs. null = no custom lobby.
+        public async Task OnLobbyAsync(LobbyState? lobby)
+        {
+            if (IsTestMode || (_currentGameId != "" && !_inLobbyRoom)) return;
+            await EnsureConnectedAsync();
+
+            var gameId = lobby is null ? null : GameRoom.FromLobby(lobby.Members);
+            if (gameId == null)
+            {
+                if (_inLobbyRoom) await OnGameEndedAsync(); // left the lobby
+                return;
+            }
+            if (gameId != _currentGameId)
+            {
+                await JoinRoomAsync(gameId, lobby!.LocalName);
+                _inLobbyRoom = true;
+            }
+        }
+
+        private async Task JoinRoomAsync(string gameId, string localName)
+        {
+            _localPlayerName = localName;
+            _currentGameId = gameId;
+            Console.WriteLine($"[JOIN] room {gameId}");
+            Dispatcher.UIThread.Post(RoomPlayers.Clear); // the server sends ExistingPlayers for the new room
+            await _signalR.JoinGameAsync(_currentGameId, _localPlayerName, MyDiscordUsername);
         }
 
         public string DiagnosticText
@@ -214,6 +252,8 @@ namespace LoLProximityChat.App.ViewModels
             await StopTestModeAsync(); // otherwise the test loop keeps sending positions to TEST
             _isConnected = false;
             _currentGameId = "";
+            _inLobbyRoom = false;
+            _modelLoaded = false;
             _localPlayerName = "";
             _tracker.Reset();
             await EnsureConnectedAsync();
@@ -234,6 +274,9 @@ namespace LoLProximityChat.App.ViewModels
 
             _currentGameId = "";
             _localPlayerName = "";
+            _inLobbyRoom = false;
+            _modelLoaded = false;
+            _discordMapping = new();
             _tracker.Reset();
             Dispatcher.UIThread.Post(RoomPlayers.Clear);
         }

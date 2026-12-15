@@ -6,6 +6,11 @@ namespace LoLProximityChat.Core.Models
     {
         [JsonPropertyName("summonerName")]
         public string SummonerName { get; set; } = "";
+
+        [JsonPropertyName("riotId")]
+        public string RiotId { get; set; } = "";
+
+        public string Name => RiotId != "" ? RiotId : SummonerName;
     }
 
     // mappe /liveclientdata/gamestats
