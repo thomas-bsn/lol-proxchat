@@ -36,6 +36,10 @@ namespace LoLProximityChat.App.ViewModels
 
         [ObservableProperty] private bool _isSettingsOpen;
 
+        // Settings > Discord row
+        [ObservableProperty] private bool _isDiscordLinked;
+        [ObservableProperty] private string _discordAccountText = "";
+
         // Live API says we are in a game (the screen may still show a problem)
         private bool _lolInGame;
 
@@ -97,7 +101,7 @@ namespace LoLProximityChat.App.ViewModels
         public MainViewModel()
         {
             Session = new GameSessionViewModel(_signalR);
-            Settings.Linked += Refresh;
+            Session.DiscordLinkChanged += Refresh;
 
             _poller.OnGameStarted  += () => Dispatcher.UIThread.Post(() => { _lolInGame = true; Refresh(); });
             _poller.OnGameEnded    += () => Dispatcher.UIThread.Post(OnGameEnded);
@@ -114,7 +118,7 @@ namespace LoLProximityChat.App.ViewModels
         private void Refresh()
         {
             var (screen, problem) = ScreenRules.Pick(new AppStatus(
-                DiscordLinked:     Settings.IsLinked,
+                DiscordLinked:     Session.DiscordLinked,
                 ConnectionChecked: Session.ConnectionChecked,
                 DiscordRunning:    Session.DiscordRunning,
                 ServerConnected:   Session.ServerConnected,
@@ -126,6 +130,8 @@ namespace LoLProximityChat.App.ViewModels
             OnPropertyChanged(nameof(ProblemCause)); // the server error text can change without the problem changing
             OnPropertyChanged(nameof(LocalPlayerName));
 
+            IsDiscordLinked = Session.DiscordLinked;
+            DiscordAccountText = Session.DiscordUser?.Username ?? (Session.DiscordLinked ? "Linked" : "Not linked");
             DiscordOk = Session.DiscordRunning;
             DiscordStatusText = Session.DiscordStatus;
             ServerOk = Session.ServerConnected;
@@ -146,9 +152,17 @@ namespace LoLProximityChat.App.ViewModels
         }
 
         // ── Commands ──────────────────────────────────────────────────────────
-        // shortcut: opens Settings to type the Discord username, until #18 links Discord in one click
+        // Opens Discord's authorization popup; the screen moves on once Discord accepts
         [RelayCommand]
-        private void LinkDiscord() => IsSettingsOpen = true;
+        private Task LinkDiscord() => Session.LinkDiscordAsync();
+
+        [RelayCommand]
+        private async Task UnlinkDiscord()
+        {
+            await Session.UnlinkDiscordAsync();
+            IsSettingsOpen = false;
+            Refresh();
+        }
 
         [RelayCommand]
         private void ToggleSettings() => IsSettingsOpen = !IsSettingsOpen;

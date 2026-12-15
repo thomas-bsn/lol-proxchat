@@ -8,7 +8,7 @@ namespace LoLProximityChat.Core.Models
         public int    MinimapY         { get; set; }
         public int    MinimapSize      { get; set; }
         public string ServerUrl        { get; set; } = "https://lol-proxchat-production.up.railway.app";
-        public string MyDiscordUsername { get; set; } = "";
+        public string DiscordAccessToken { get; set; } = ""; // linked Discord account ("" = not linked)
         public string DiscordClientId { get; set; } = "989513523359006800";
 
         private static readonly string ConfigPath =

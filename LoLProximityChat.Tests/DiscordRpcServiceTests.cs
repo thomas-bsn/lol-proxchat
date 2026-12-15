@@ -57,9 +57,18 @@ public class DiscordRpcServiceTests
     public async Task Successful_authentication_marks_service_authorized()
     {
         var rpc = NewService();
-        await rpc.HandleMessageAsync("""{"cmd":"AUTHENTICATE","data":{"user":{"username":"me"}}}""");
+        await rpc.HandleMessageAsync("""{"cmd":"AUTHENTICATE","data":{"user":{"id":"42","username":"me","avatar":null}}}""");
         Assert.True(rpc.IsAuthorized);
         Assert.Equal("Autorisé", rpc.Status);
+    }
+
+    [Fact]
+    public async Task Authentication_exposes_the_current_discord_user()
+    {
+        var rpc = NewService();
+        Assert.Null(rpc.CurrentUser);
+        await rpc.HandleMessageAsync("""{"cmd":"AUTHENTICATE","data":{"user":{"id":"42","username":"me","avatar":"abc123"}}}""");
+        Assert.Equal(new DiscordUser("42", "me", "abc123"), rpc.CurrentUser);
     }
 
     [Fact]
@@ -109,5 +118,117 @@ public class DiscordRpcServiceTests
 
         Assert.NotSame(secondAccepted, await Task.WhenAny(secondAccepted, Task.Delay(300)));
         Assert.True(rpc.IsPipeConnected);
+    }
+
+    // ── Faux Discord : lit/écrit les trames IPC (opcode + longueur + JSON) ──
+    private static NamedPipeServerStream NewFakeDiscord() => new("discord-ipc-0", PipeDirection.InOut, 1,
+        PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+
+    private static async Task<string> ReadFrameAsync(Stream pipe)
+    {
+        var header = new byte[8];
+        await pipe.ReadExactlyAsync(header).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+        var body = new byte[BitConverter.ToInt32(header, 4)];
+        await pipe.ReadExactlyAsync(body).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+        return System.Text.Encoding.UTF8.GetString(body);
+    }
+
+    private static async Task WriteFrameAsync(Stream pipe, string json)
+    {
+        var body = System.Text.Encoding.UTF8.GetBytes(json);
+        await pipe.WriteAsync(BitConverter.GetBytes(1));
+        await pipe.WriteAsync(BitConverter.GetBytes(body.Length));
+        await pipe.WriteAsync(body);
+        await pipe.FlushAsync();
+    }
+
+    private const string Ready = """{"cmd":"DISPATCH","evt":"READY","data":{}}""";
+
+    // Connecte le service au faux Discord et consomme le handshake
+    private static async Task ConnectToFakeAsync(DiscordRpcService rpc, NamedPipeServerStream discord)
+    {
+        var accepted = discord.WaitForConnectionAsync();
+        await rpc.ConnectAsync();
+        await accepted;
+        await ReadFrameAsync(discord);
+    }
+
+    [Fact]
+    public async Task Saved_token_is_reused_without_a_new_discord_popup()
+    {
+        using var discord = NewFakeDiscord();
+        using var rpc = new DiscordRpcService("client", "http://127.0.0.1:1", "saved-token");
+        await ConnectToFakeAsync(rpc, discord);
+
+        await WriteFrameAsync(discord, Ready);
+        var sent = await ReadFrameAsync(discord);
+
+        Assert.Contains("\"cmd\":\"AUTHENTICATE\"", sent);
+        Assert.Contains("saved-token", sent);
+    }
+
+    [Fact]
+    public async Task Without_a_token_discord_asks_only_once_the_user_clicks_link()
+    {
+        using var discord = NewFakeDiscord();
+        using var rpc = NewService();
+        await ConnectToFakeAsync(rpc, discord);
+
+        await WriteFrameAsync(discord, Ready);
+        var early = ReadFrameAsync(discord);
+        Assert.NotSame(early, await Task.WhenAny(early, Task.Delay(300)));
+
+        await rpc.LinkAsync();
+        Assert.Contains("\"cmd\":\"AUTHORIZE\"", await early);
+    }
+
+    [Fact]
+    public async Task Accepted_token_is_reported_so_the_app_can_save_it()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var app = builder.Build();
+        app.MapPost("/auth/discord/token", () => Results.Ok(new { access_token = "fresh-token" }));
+        await app.StartAsync();
+
+        var rpc = new DiscordRpcService("client", app.Urls.First());
+        var changes = 0;
+        rpc.OnLinkChanged += () => changes++;
+        await rpc.HandleMessageAsync("""{"cmd":"AUTHORIZE","data":{"code":"abc"}}""");
+        await rpc.HandleMessageAsync("""{"cmd":"AUTHENTICATE","data":{"user":{"id":"42","username":"me","avatar":null}}}""");
+
+        Assert.Equal("fresh-token", rpc.AccessToken);
+        Assert.Equal(1, changes);
+    }
+
+    [Fact]
+    public async Task Rejected_saved_token_is_dropped_and_discord_asks_again()
+    {
+        using var discord = NewFakeDiscord();
+        using var rpc = new DiscordRpcService("client", "http://127.0.0.1:1", "expired-token");
+        var changes = 0;
+        rpc.OnLinkChanged += () => changes++;
+        await ConnectToFakeAsync(rpc, discord);
+
+        await WriteFrameAsync(discord, Ready);
+        await ReadFrameAsync(discord); // AUTHENTICATE
+        await WriteFrameAsync(discord, """{"cmd":"AUTHENTICATE","evt":"ERROR","data":{"code":4009,"message":"Invalid access token"}}""");
+
+        Assert.Contains("\"cmd\":\"AUTHORIZE\"", await ReadFrameAsync(discord));
+        Assert.Null(rpc.AccessToken);
+        Assert.Equal(1, changes);
+    }
+
+    [Fact]
+    public async Task Unlink_forgets_the_account()
+    {
+        var rpc = new DiscordRpcService("client", "http://127.0.0.1:1", "token");
+        await rpc.HandleMessageAsync("""{"cmd":"AUTHENTICATE","data":{"user":{"id":"42","username":"me","avatar":null}}}""");
+
+        rpc.Unlink();
+
+        Assert.Null(rpc.AccessToken);
+        Assert.Null(rpc.CurrentUser);
+        Assert.False(rpc.IsAuthorized);
     }
 }

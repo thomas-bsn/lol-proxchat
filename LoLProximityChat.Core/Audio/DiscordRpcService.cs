@@ -4,6 +4,9 @@ using System.Text.Json;
 
 namespace LoLProximityChat.Core.Audio
 {
+    // Avatar is the hash Discord gives (null = default avatar)
+    public record DiscordUser(string Id, string Username, string? Avatar);
+
     public class DiscordRpcService : IDisposable
     {
         public Dictionary<string, string> VoiceMembers { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -15,25 +18,38 @@ namespace LoLProximityChat.Core.Audio
         private CancellationTokenSource? _cts;
         private readonly SemaphoreSlim _writeLock = new(1, 1);
         private bool _authorized = false;
+        private bool _ready;         // Discord sent READY on the current pipe
+        private bool _linkRequested; // the user clicked "Link Discord": the AUTHORIZE popup may show
 
         // Diagnostic : dernier état connu du lien Discord (raison de l'échec sinon)
         public string Status { get; private set; } = "Non connecté";
         public bool IsPipeConnected => _pipe?.IsConnected == true;
         public bool IsAuthorized => _authorized;
 
+        // The Discord account the app is linked to, known once AUTHENTICATE succeeds
+        public DiscordUser? CurrentUser { get; private set; }
+
+        // Raised when the account gets linked or unlinked (AccessToken / CurrentUser changed)
+        public event Action? OnLinkChanged;
+
         public string? FindVoiceUserId(string discordUsername)
             => VoiceMembers.TryGetValue(discordUsername, out var id) ? id : null;
         private string? _currentChannelId = null;
 
-        public DiscordRpcService(string clientId, string serverUrl)
+        // Token of the linked account, saved by the app so the Discord popup shows only once
+        public string? AccessToken { get; private set; }
+
+        public DiscordRpcService(string clientId, string serverUrl, string? accessToken = null)
         {
-            _clientId  = clientId;
-            _serverUrl = serverUrl;
+            _clientId   = clientId;
+            _serverUrl  = serverUrl;
+            AccessToken = accessToken;
         }
 
         public async Task ConnectAsync()
         {
             if (IsPipeConnected) return; // sinon nouveau pipe, 2e boucle de lecture et re-popup AUTHORIZE
+            _ready = false;
             _cts?.Cancel();
             _pipe?.Dispose();
             _cts = new CancellationTokenSource();
@@ -66,6 +82,24 @@ namespace LoLProximityChat.Core.Audio
 
             await HandshakeAsync();
             _ = ReadLoopAsync(_cts.Token);
+        }
+
+        // "Link Discord": shows Discord's authorization popup (now if Discord is ready, else on READY)
+        public async Task LinkAsync()
+        {
+            _linkRequested = true;
+            if (_ready && AccessToken == null) await AuthorizeAsync();
+            else await ConnectAsync();
+        }
+
+        // Settings > Unlink: forget the account; volumes stop being changed until linked again
+        public void Unlink()
+        {
+            AccessToken    = null;
+            CurrentUser    = null;
+            _authorized    = false;
+            _linkRequested = false;
+            OnLinkChanged?.Invoke();
         }
 
         private async Task HandshakeAsync()
@@ -198,8 +232,14 @@ namespace LoLProximityChat.Core.Audio
                     root.TryGetProperty("evt", out var evt) &&
                     evt.GetString() == "READY")
                 {
-                    Console.WriteLine("[DISCORD RPC] Ready → autorisation...");
-                    await AuthorizeAsync();
+                    _ready = true;
+                    if (AccessToken != null)
+                        await AuthenticateAsync(AccessToken);
+                    else if (_linkRequested)
+                    {
+                        Console.WriteLine("[DISCORD RPC] Ready → autorisation...");
+                        await AuthorizeAsync();
+                    }
                     return;
                 }
 
@@ -221,6 +261,7 @@ namespace LoLProximityChat.Core.Audio
                     var token = await ExchangeCodeAsync(code);
                     if (token is null) return;
 
+                    AccessToken = token;
                     await AuthenticateAsync(token);
                     return;
                 }
@@ -233,12 +274,23 @@ namespace LoLProximityChat.Core.Audio
                     {
                         Console.WriteLine("[DISCORD RPC] Authentification échouée");
                         Status = $"Authentification échouée : {ErrorMessage(root)}";
+                        if (AccessToken == null) return;
+                        AccessToken = null;
+                        OnLinkChanged?.Invoke();
+                        // saved token expired (Discord tokens last 7 days): ask again, once
+                        if (!_linkRequested) await LinkAsync();
                         return;
                     }
 
                     Console.WriteLine("[DISCORD RPC] Authentifié ✓");
                     _authorized = true;
                     Status = "Autorisé";
+                    if (root.TryGetProperty("data", out var authData) && authData.TryGetProperty("user", out var me))
+                        CurrentUser = new DiscordUser(
+                            me.GetProperty("id").GetString() ?? "",
+                            me.GetProperty("username").GetString() ?? "",
+                            me.TryGetProperty("avatar", out var avatar) ? avatar.GetString() : null);
+                    OnLinkChanged?.Invoke();
 
                     // Subscribe à VOICE_CHANNEL_SELECT pour détecter les changements de channel
                     await SubscribeToChannelSelectAsync();
