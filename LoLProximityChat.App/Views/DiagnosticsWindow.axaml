@@ -1,0 +1,15 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:LoLProximityChat.App.ViewModels"
+        x:Class="LoLProximityChat.App.Views.DiagnosticsWindow"
+        x:DataType="vm:MainViewModel"
+        Title="Rift Voice · Diagnostics" Width="560" Height="420"
+        Icon="avares://RiftVoice/Assets/icon.ico">
+    <!-- Refreshed every second by MainViewModel -->
+    <Border Classes="surface" Margin="16">
+        <ScrollViewer>
+            <SelectableTextBlock Text="{Binding DiagnosticText}" TextWrapping="Wrap"
+                                 FontFamily="Consolas,Menlo,monospace" FontSize="12"/>
+        </ScrollViewer>
+    </Border>
+</Window>
