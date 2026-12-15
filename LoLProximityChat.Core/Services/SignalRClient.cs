@@ -7,7 +7,7 @@ namespace LoLProximityChat.Core.Services
         private HubConnection? _connection;
         private readonly string _serverUrl;
 
-        public event Action<string>?                         OnPlayerJoined;
+        public event Action<string, string>?                 OnPlayerJoined;
         public event Action<string>?                         OnPlayerLeft;
         public event Action<Dictionary<string, float>>?      OnVolumesUpdated;
         public event Action<string, byte[]>?                 OnAudioReceived;
@@ -33,8 +33,8 @@ namespace LoLProximityChat.Core.Services
                     .Select(ms => TimeSpan.FromMilliseconds(ms)).ToArray())
                 .Build();
 
-            _connection.On<string>("PlayerJoined",
-                name => OnPlayerJoined?.Invoke(name));
+            _connection.On<string, string>("PlayerJoined",
+                (name, discord) => OnPlayerJoined?.Invoke(name, discord));
             _connection.On<string>("PlayerLeft",
                 name => OnPlayerLeft?.Invoke(name));
             _connection.On<Dictionary<string, float>>("VolumesUpdated",
