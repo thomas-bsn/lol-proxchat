@@ -149,7 +149,8 @@ namespace LoLProximityChat.WPF.ViewModels
                 _tracker.LoadModel(
                     System.IO.Path.Combine(AppContext.BaseDirectory, "Core", "Models", "champion_classifier.onnx"),
                     System.IO.Path.Combine(AppContext.BaseDirectory, "Core", "Models", "champion_labels.json"),
-                    state.LocalPlayer.ChampionName
+                    state.LocalPlayer.ChampionName,
+                    state.LocalPlayer.RawChampionName
                 );
             }
 
@@ -222,4 +223,4 @@ namespace LoLProximityChat.WPF.ViewModels
             await _signalR.DisposeAsync();
         }
     }
-}
+}
