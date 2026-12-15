@@ -177,6 +177,8 @@ namespace LoLProximityChat.WPF.ViewModels
             {
                 var sb = new System.Text.StringBuilder();
                 sb.AppendLine($"Serveur : {(_serverConnected ? "connecté" : "déconnecté")} · room {(_currentGameId == "" ? "—" : _currentGameId)}");
+                if (!_serverConnected && _signalR.LastError is { } err)
+                    sb.AppendLine($"  erreur : {err}");
                 sb.AppendLine($"Tracker : {_tracker.State} · position {(_lastPos is { } p ? $"{p.x:F0}, {p.y:F0}" : "—")}");
                 sb.AppendLine($"Discord : pipe {(_discord.IsPipeConnected ? "connecté" : "déconnecté")} · {_discord.Status}");
                 sb.AppendLine($"Vocal : {(_discord.VoiceMembers.Count == 0 ? "aucun membre" : string.Join(", ", _discord.VoiceMembers.Keys))}");
