@@ -245,7 +245,7 @@ public class DiscordRpcServiceTests
         await ReadFrameAsync(discord); // GET_SELECTED_VOICE_CHANNEL
         string Channel(int volume) => $$$"""{"cmd":"GET_SELECTED_VOICE_CHANNEL","data":{"id":"c1","voice_states":[{"volume":{{{volume}}},"user":{"id":"7","username":"friend"}}]}}""";
         await rpc.HandleMessageAsync(Channel(200));
-        for (var i = 0; i < 3; i++) await ReadFrameAsync(discord); // SUBSCRIBE voice states
+        for (var i = 0; i < 5; i++) await ReadFrameAsync(discord); // SUBSCRIBE voice states + speaking
 
         await rpc.SetUserVolumeAsync("7", 0.3f);
         Assert.Contains("\"volume\":30", await ReadFrameAsync(discord));
@@ -255,5 +255,52 @@ public class DiscordRpcServiceTests
         var sent = await ReadFrameAsync(discord);
         Assert.Contains("\"user_id\":\"7\"", sent);
         Assert.Contains($"\"volume\":{expected}", sent);
+    }
+    [Fact]
+    public async Task Joining_a_channel_subscribes_to_who_is_speaking_in_it()
+    {
+        using var discord = NewFakeDiscord();
+        using var rpc = new DiscordRpcService("client", "http://127.0.0.1:1", "token");
+        await ConnectToFakeAsync(rpc, discord);
+        await rpc.HandleMessageAsync("""{"cmd":"AUTHENTICATE","data":{"user":{"id":"1","username":"me","avatar":null}}}""");
+        await ReadFrameAsync(discord); // SUBSCRIBE VOICE_CHANNEL_SELECT
+        await ReadFrameAsync(discord); // GET_SELECTED_VOICE_CHANNEL
+
+        await rpc.HandleMessageAsync("""{"cmd":"GET_SELECTED_VOICE_CHANNEL","data":{"id":"c1","voice_states":[]}}""");
+        var sent = new List<string>();
+        for (var i = 0; i < 5; i++) sent.Add(await ReadFrameAsync(discord));
+
+        foreach (var evt in new[] { "SPEAKING_START", "SPEAKING_STOP" })
+            Assert.Contains(sent, f => f.Contains("\"cmd\":\"SUBSCRIBE\"") && f.Contains($"\"evt\":\"{evt}\"") && f.Contains("\"channel_id\":\"c1\""));
+    }
+
+    [Fact]
+    public async Task Speaking_events_tell_who_is_talking()
+    {
+        var rpc = NewService();
+        var changes = new List<(string, bool)>();
+        rpc.OnSpeakingChanged += (id, talking) => changes.Add((id, talking));
+        await rpc.HandleMessageAsync("""{"cmd":"AUTHENTICATE","data":{}}""");
+        await rpc.HandleMessageAsync("""{"cmd":"GET_SELECTED_VOICE_CHANNEL","data":{"id":"c1","voice_states":[{"user":{"id":"7","username":"friend"}}]}}""");
+
+        await rpc.HandleMessageAsync("""{"cmd":"DISPATCH","evt":"SPEAKING_START","data":{"channel_id":"c1","user_id":"7"}}""");
+        Assert.True(rpc.IsSpeaking("7"));
+
+        await rpc.HandleMessageAsync("""{"cmd":"DISPATCH","evt":"SPEAKING_STOP","data":{"channel_id":"c1","user_id":"7"}}""");
+        Assert.False(rpc.IsSpeaking("7"));
+        Assert.Equal([("7", true), ("7", false)], changes);
+    }
+
+    [Fact]
+    public async Task Someone_who_leaves_the_channel_while_talking_stops_talking()
+    {
+        var rpc = NewService();
+        await rpc.HandleMessageAsync("""{"cmd":"AUTHENTICATE","data":{}}""");
+        await rpc.HandleMessageAsync("""{"cmd":"GET_SELECTED_VOICE_CHANNEL","data":{"id":"c1","voice_states":[{"user":{"id":"7","username":"friend"}}]}}""");
+        await rpc.HandleMessageAsync("""{"cmd":"DISPATCH","evt":"SPEAKING_START","data":{"user_id":"7"}}""");
+
+        await rpc.HandleMessageAsync("""{"cmd":"GET_SELECTED_VOICE_CHANNEL","data":null}""");
+
+        Assert.False(rpc.IsSpeaking("7"));
     }
 }

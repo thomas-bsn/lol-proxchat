@@ -34,6 +34,11 @@ namespace LoLProximityChat.Core.Audio
 
         public string? FindVoiceUserId(string discordUsername)
             => VoiceMembers.TryGetValue(discordUsername, out var id) ? id : null;
+
+        // Voice members talking right now (Discord SPEAKING_START/STOP); the event runs on the pipe thread
+        private readonly HashSet<string> _speaking = new();
+        public event Action<string, bool>? OnSpeakingChanged;
+        public bool IsSpeaking(string userId) { lock (_speaking) return _speaking.Contains(userId); }
         private string? _currentChannelId = null;
 
         // Token of the linked account, saved by the app so the Discord popup shows only once
@@ -135,7 +140,7 @@ namespace LoLProximityChat.Core.Audio
         // Subscribe aux events d'un channel spécifique
         private async Task SubscribeToChannelAsync(string channelId)
         {
-            foreach (var evt in new[] { "VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE" })
+            foreach (var evt in new[] { "VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE", "SPEAKING_START", "SPEAKING_STOP" })
             {
                 await WriteFrameAsync(1, new
                 {
@@ -151,7 +156,7 @@ namespace LoLProximityChat.Core.Audio
         // Unsubscribe de l'ancien channel avant d'en rejoindre un nouveau
         private async Task UnsubscribeFromChannelAsync(string channelId)
         {
-            foreach (var evt in new[] { "VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE" })
+            foreach (var evt in new[] { "VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE", "SPEAKING_START", "SPEAKING_STOP" })
             {
                 await WriteFrameAsync(1, new
                 {
@@ -327,6 +332,7 @@ namespace LoLProximityChat.Core.Audio
                     if (data.ValueKind == JsonValueKind.Null)
                     {
                         Console.WriteLine("[DISCORD RPC] Pas dans un channel vocal");
+                        lock (_speaking) _speaking.Clear();
                         VoiceMembers = new(StringComparer.OrdinalIgnoreCase);
                         OnVoiceMembersChanged?.Invoke(VoiceMembers);
                         return;
@@ -364,6 +370,14 @@ namespace LoLProximityChat.Core.Audio
                     root.TryGetProperty("evt", out var evt3))
                 {
                     var evtName = evt3.GetString();
+                    if (evtName is "SPEAKING_START" or "SPEAKING_STOP" &&
+                        root.GetProperty("data").GetProperty("user_id").GetString() is { } speakerId)
+                    {
+                        var talking = evtName == "SPEAKING_START";
+                        lock (_speaking) { if (talking) _speaking.Add(speakerId); else _speaking.Remove(speakerId); }
+                        OnSpeakingChanged?.Invoke(speakerId, talking);
+                        return;
+                    }
                     if (evtName is "VOICE_STATE_CREATE" or "VOICE_STATE_UPDATE" or "VOICE_STATE_DELETE")
                         await GetVoiceChannelAsync();
                 }
@@ -430,6 +444,7 @@ namespace LoLProximityChat.Core.Audio
             }
 
             VoiceMembers = members;
+            lock (_speaking) _speaking.IntersectWith(members.Values); // left while talking: no SPEAKING_STOP
             _reportedVolumes = volumes;
             OnVoiceMembersChanged?.Invoke(members);
             Console.WriteLine($"[DISCORD RPC] {members.Count} membres : {string.Join(", ", members.Keys)}");
