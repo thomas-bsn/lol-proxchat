@@ -114,6 +114,7 @@ namespace LoLProximityChat.WPF.ViewModels
         {
             if (_testCts != null || _currentGameId != "") return;
             await EnsureConnectedAsync();
+            if (_testCts != null || _currentGameId != "") return; // une vraie game a pu être rejointe pendant l'attente
 
             _localPlayerName = _config.MyDiscordUsername != "" ? _config.MyDiscordUsername : Environment.UserName;
             _currentGameId = TestMode.Room;
