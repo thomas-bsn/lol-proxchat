@@ -84,6 +84,9 @@ namespace LoLProximityChat.WPF.ViewModels
             set { _statusText = value; OnPropertyChanged(); }
         }
 
+        public string DiagnosticText => Session.DiagnosticText;
+        public void RefreshDiagnostic() => OnPropertyChanged(nameof(DiagnosticText));
+
         public MainViewModel()
         {
             Session = new GameSessionViewModel(_signalR, Audio);

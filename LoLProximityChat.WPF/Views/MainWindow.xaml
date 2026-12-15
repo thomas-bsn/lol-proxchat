@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="clr-namespace:LoLProximityChat.WPF.ViewModels"
         xmlns:local="clr-namespace:LoLProximityChat.WPF"
-        Title="LoL Proximity Chat" Height="280" Width="440"
+        Title="LoL Proximity Chat" SizeToContent="Height" MinHeight="280" Width="440"
         Icon="Assets\icon.ico"
         Background="#1a1a2e" ResizeMode="CanMinimize">
 
@@ -22,6 +22,7 @@
 
     <Grid Margin="16">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -144,5 +145,14 @@
                 </Button.Style>
             </Button>
         </Grid>
+
+        <!-- Diagnostic (debug) : rafraîchi chaque seconde quand ouvert -->
+        <Expander Grid.Row="4" Header="Diagnostic" Foreground="#888" FontSize="11"
+                  Margin="0,12,0,0" Expanded="OnDiagnosticExpanded" Collapsed="OnDiagnosticCollapsed">
+            <TextBox Text="{Binding DiagnosticText, Mode=OneWay}" IsReadOnly="True"
+                     TextWrapping="Wrap" FontFamily="Consolas" FontSize="11"
+                     Background="#0f3460" Foreground="#e0e0e0" BorderThickness="0"
+                     Padding="8" Margin="0,6,0,0"/>
+        </Expander>
     </Grid>
 </Window>
