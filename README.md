@@ -96,7 +96,7 @@ dotnet run -- --discord <their Discord username>
 
 It starts at (7227, 7400), next to the test-mode position. Keys: `R` / `E` move 500 units closer to / farther from the test-mode position, `M` back to the center, `F` far away (out of range), `D` dead / alive, `Q` quit. Volumes received from the server are printed.
 
-To hear a volume change, `--discord` must be the username of someone in your current Discord voice channel, and both sides must use the same `--server` and room. Volume stays at 100 % up to 600 units, then fades smoothly to 0 at 2200 units.
+To hear a volume change, `--discord` must be the username of someone in your current Discord voice channel, and both sides must use the same `--server` and room. Volume stays at 100 % up to 900 units, then fades to 0 at 1350 units (a champion's sight range).
 
 ## Screenshots
 
@@ -104,8 +104,12 @@ To hear a volume change, `--discord` must be the username of someone in your cur
 
 ## Credits
 
-Champion classifier model by [danthi123](https://github.com/danthi123/LoLProxyChat) — used for minimap champion identification.
+Rift Voice is built on the work of [LoLProxChat](https://github.com/danthi123/LoLProxChat) by [danthi123](https://github.com/danthi123), licensed under AGPL-3.0:
+
+- **The idea**: proximity voice chat for League of Legends custom games, driven by the minimap.
+- **The champion classifier**: `champion_classifier.onnx` and `champion_labels.json` (in `LoLProximityChat.App/Core/Models/`) come from its [`models/`](https://github.com/danthi123/LoLProxChat/tree/main/models) folder.
+- **Methods**: where Rift Voice ports one of its solutions, the source file says so (file and version).
 
 ## License
 
-MIT
+[AGPL-3.0](LICENSE), the license of LoLProxChat, whose model Rift Voice ships. You may use, copy and modify Rift Voice; if you distribute it or run a modified server for others, you must publish your source under the same license.

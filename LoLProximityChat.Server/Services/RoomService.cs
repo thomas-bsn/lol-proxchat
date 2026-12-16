@@ -270,16 +270,16 @@
         private static float Distance((float x, float y) a, (float x, float y) b) =>
             MathF.Sqrt(MathF.Pow(a.x - b.x, 2) + MathF.Pow(a.y - b.y, 2));
 
-        // Full volume up close (the minimap tracker is off by a few hundred units, two champions side by side must
-        // still be at 100 %), then a smooth fade to silence a little past the edge of the screen.
-        public const float FullVolumeRange = 600f, MaxRange = 2200f;
+        // Adapted from LoLProxChat, server/src/volumes.ts (commit 3d6c76b, 2026-10-17): 100 % up to a ranged trade in
+        // lane, then a quadratic fade to silence at a champion's sight range, the same for allies and enemies.
+        public const float FullVolumeRange = 900f, MaxRange = 1350f;
 
         public static float CalculateVolume(float distance)
         {
             if (distance <= FullVolumeRange) return 1f;
             if (distance >= MaxRange) return 0f;
             var t = (distance - FullVolumeRange) / (MaxRange - FullVolumeRange);
-            return 1f - t * t * (3f - 2f * t); // smoothstep: no sudden drop right after the full-volume zone
+            return 1f - t * t;
         }
     }
 }

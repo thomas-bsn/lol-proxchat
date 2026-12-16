@@ -80,7 +80,7 @@ public class RoomAdminTests
         rooms.AddPlayer("a", "A", "ROOM", "a");
         rooms.AddPlayer("b", "B", "ROOM", "b");
         rooms.UpdatePosition("a", 0, 0);
-        rooms.UpdatePosition("b", 1750, 0);
+        rooms.UpdatePosition("b", 1125, 0);
         rooms.SetDead("b", true);
 
         rooms.ComputeVolumes("ROOM");
@@ -90,17 +90,17 @@ public class RoomAdminTests
 
         var volumes = rooms.GetLog("ROOM", 0)!.Where(l => l.Kind == "VOLUME").Select(l => l.Text).ToList();
         Assert.Equal(4, volumes.Count); // 2 pairs × 2 seconds
-        Assert.Contains("B hears A: 1750 units → 19 %", volumes);
-        Assert.Contains("A hears B: 1750 units → 0 % (speaker dead)", volumes);
+        Assert.Contains("B hears A: 1125 units → 75 %", volumes);
+        Assert.Contains("A hears B: 1125 units → 0 % (speaker dead)", volumes);
     }
 
     [Theory]
     [InlineData(0, 1f)]
-    [InlineData(600, 1f)]     // side by side, even with the tracker a little off
-    [InlineData(1400, 0.5f)]  // halfway through the fade
-    [InlineData(2200, 0f)]    // a little past the edge of the screen
+    [InlineData(900, 1f)]     // a ranged trade in lane, even with the tracker a little off
+    [InlineData(1125, 0.75f)] // halfway through the fade: 1 - 0.5²
+    [InlineData(1350, 0f)]    // a champion's sight range
     [InlineData(3500, 0f)]
-    public void Volume_is_full_up_close_and_fades_out_at_2200_units(float distance, float expected) =>
+    public void Volume_is_full_up_close_and_fades_out_at_1350_units(float distance, float expected) =>
         Assert.Equal(expected, RoomService.CalculateVolume(distance), 3);
 
     [Fact]
