@@ -141,6 +141,15 @@ namespace LoLProximityChat.Core.Services
             catch (Microsoft.AspNetCore.SignalR.HubException) { return false; }
         }
 
+        // STUN + TURN servers for the voice peers (#44), the TURN credentials valid one day.
+        // null: not connected, not in a room, or a server from before #44
+        public async Task<List<IceServer>?> GetIceServersAsync()
+        {
+            if (_connection is null || _connection.State != HubConnectionState.Connected) return null;
+            try { return await _connection.InvokeAsync<List<IceServer>?>("GetIceServers"); }
+            catch (Microsoft.AspNetCore.SignalR.HubException) { return null; }
+        }
+
         public async Task LeaveGameAsync()
         {
             if (_connection is null || _connection.State != HubConnectionState.Connected) return;
@@ -153,4 +162,7 @@ namespace LoLProximityChat.Core.Services
                 await _connection.DisposeAsync();
         }
     }
+
+    // An ICE server as RTCIceServer takes it: Username and Credential only for TURN
+    public record IceServer(List<string> Urls, string? Username, string? Credential);
 }

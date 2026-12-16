@@ -116,6 +116,8 @@
             }
         }
 
+        public bool InRoom(string connectionId) { lock (_lock) return _connections.ContainsKey(connectionId); }
+
         // Signaling: the caller's Riot ID and the connection of toPlayer, only when both are in the same room
         public (string from, string toConnectionId)? FindPeer(string connectionId, string toPlayer)
         {
