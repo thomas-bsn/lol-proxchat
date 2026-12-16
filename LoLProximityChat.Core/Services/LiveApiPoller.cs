@@ -6,8 +6,8 @@ namespace LoLProximityChat.Core.Services
     public class LiveApiPoller : IDisposable
     {
         private const string BaseUrl      = "https://127.0.0.1:2999";
-        // A lag or loading screen makes single requests time out: only this many failures in a row end the game.
-        public const int FailuresBeforeGameEnd = 5;
+        // A lag or loading screen makes single requests time out: only this many failures in a row (~5 s) end the game.
+        public const int FailuresBeforeGameEnd = 20;
 
         private static readonly HttpClient _http = new(new HttpClientHandler
         {
@@ -28,7 +28,7 @@ namespace LoLProximityChat.Core.Services
         public event Action?            OnGameStarted;
         public event Action?            OnGameEnded;
 
-        public LiveApiPoller(Func<Task<GameState>>? fetch = null, int pollIntervalMs = 1000)
+        public LiveApiPoller(Func<Task<GameState>>? fetch = null, int pollIntervalMs = 250) // deaths and respawns show within a quarter second
         {
             _fetch = fetch ?? FetchStateAsync;
             _pollIntervalMs = pollIntervalMs;
