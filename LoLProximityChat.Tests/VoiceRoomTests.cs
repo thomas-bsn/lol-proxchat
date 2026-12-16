@@ -43,33 +43,33 @@ public class VoiceRoomTests
     }
 
     [Fact]
-    public void The_smaller_riot_id_offers_and_the_other_waits_for_its_offer()
+    public async Task The_smaller_riot_id_offers_and_the_other_waits_for_its_offer()
     {
         var bob = new Harness("Bob");
-        bob.Room.PlayerPresentAsync("Alice").Wait();
-        bob.Room.PlayerPresentAsync("Zed").Wait();
+        await bob.Room.PlayerPresentAsync("Alice");
+        await bob.Room.PlayerPresentAsync("Zed");
 
         Assert.Equal([("Zed", "offer", "offer to Zed")], bob.Sent); // Bob < Zed: Bob calls; Alice < Bob: Alice will
 
-        bob.Room.SignalAsync("Alice", "offer", "alice's offer").Wait();
+        await bob.Room.SignalAsync("Alice", "offer", "alice's offer");
         Assert.Equal("alice's offer", bob.Live("Alice").Offer);
         Assert.Equal(("Alice", "answer", "answer to Alice"), bob.Sent[^1]);
 
-        bob.Room.SignalAsync("Zed", "answer", "zed's answer").Wait();
+        await bob.Room.SignalAsync("Zed", "answer", "zed's answer");
         Assert.Equal("zed's answer", bob.Live("Zed").Answer);
     }
 
     [Fact]
-    public void Each_peer_plays_at_the_volume_the_server_gives_it_and_is_silent_until_then()
+    public async Task Each_peer_plays_at_the_volume_the_server_gives_it_and_is_silent_until_then()
     {
         var bob = new Harness("Bob");
-        bob.Room.PlayerPresentAsync("Zed").Wait();
+        await bob.Room.PlayerPresentAsync("Zed");
         Assert.Equal(0f, bob.Live("Zed").Volume);
 
         bob.Room.SetVolumes(new() { ["Zed"] = 0.5f, ["Yasuo"] = 1f });
         Assert.Equal(0.5f, bob.Live("Zed").Volume);
 
-        bob.Room.PlayerPresentAsync("Yasuo").Wait(); // connected after the volume came: gets it at once
+        await bob.Room.PlayerPresentAsync("Yasuo"); // connected after the volume came: gets it at once
         Assert.Equal(1f, bob.Live("Yasuo").Volume);
 
         bob.Room.SetVolumes(new() { ["Yasuo"] = 0.2f }); // Zed missing: no longer in the room for the server
@@ -77,11 +77,11 @@ public class VoiceRoomTests
     }
 
     [Fact]
-    public void A_player_who_leaves_is_hung_up_and_leaving_the_room_hangs_up_everyone()
+    public async Task A_player_who_leaves_is_hung_up_and_leaving_the_room_hangs_up_everyone()
     {
         var bob = new Harness("Bob");
-        bob.Room.PlayerPresentAsync("Yasuo").Wait();
-        bob.Room.PlayerPresentAsync("Zed").Wait();
+        await bob.Room.PlayerPresentAsync("Yasuo");
+        await bob.Room.PlayerPresentAsync("Zed");
 
         bob.Room.PlayerLeft("Yasuo");
         Assert.True(bob.Peers[0].Closed);
@@ -89,18 +89,18 @@ public class VoiceRoomTests
 
         bob.Room.Leave();
         Assert.True(bob.Peers[1].Closed);
-        bob.Room.PlayerPresentAsync("Zed").Wait(); // a late event from the old room
+        await bob.Room.PlayerPresentAsync("Zed"); // a late event from the old room
         Assert.Equal(2, bob.Peers.Count);
     }
 
     [Fact]
-    public void A_player_who_joins_again_gets_a_fresh_connection()
+    public async Task A_player_who_joins_again_gets_a_fresh_connection()
     {
         var bob = new Harness("Bob");
-        bob.Room.PlayerPresentAsync("Zed").Wait();
+        await bob.Room.PlayerPresentAsync("Zed");
         var first = bob.Live("Zed");
 
-        bob.Room.PlayerPresentAsync("Zed").Wait(); // Zed lost the server and came back
+        await bob.Room.PlayerPresentAsync("Zed"); // Zed lost the server and came back
 
         Assert.True(first.Closed);
         Assert.NotSame(first, bob.Live("Zed"));
@@ -108,11 +108,11 @@ public class VoiceRoomTests
     }
 
     [Fact]
-    public void A_dropped_connection_is_called_again_by_the_offerer_after_a_pause()
+    public async Task A_dropped_connection_is_called_again_by_the_offerer_after_a_pause()
     {
         var bob = new Harness("Bob");
-        bob.Room.PlayerPresentAsync("Zed").Wait();
-        bob.Room.SignalAsync("Alice", "offer", "alice's offer").Wait();
+        await bob.Room.PlayerPresentAsync("Zed");
+        await bob.Room.SignalAsync("Alice", "offer", "alice's offer");
         var zed = bob.Live("Zed");
         zed.Connected = true;
 
@@ -128,11 +128,11 @@ public class VoiceRoomTests
     }
 
     [Fact]
-    public void An_offer_left_unanswered_is_sent_again()
+    public async Task An_offer_left_unanswered_is_sent_again()
     {
         var bob = new Harness("Bob");
-        bob.Room.PlayerPresentAsync("Zed").Wait();
-        bob.Room.PlayerPresentAsync("Yasuo").Wait();
+        await bob.Room.PlayerPresentAsync("Zed");
+        await bob.Room.PlayerPresentAsync("Yasuo");
         bob.Live("Yasuo").Connected = true;
 
         foreach (var w in bob.Waits.Where(w => w.time == VoiceRoom.ConnectTimeout).ToList()) w.done.SetResult();
@@ -142,10 +142,10 @@ public class VoiceRoomTests
     }
 
     [Fact]
-    public void An_offer_the_server_refused_is_sent_again_after_a_pause()
+    public async Task An_offer_the_server_refused_is_sent_again_after_a_pause()
     {
         var bob = new Harness("Bob") { Accept = false };
-        bob.Room.PlayerPresentAsync("Zed").Wait(); // e.g. the server lost us for a moment
+        await bob.Room.PlayerPresentAsync("Zed"); // e.g. the server lost us for a moment
         bob.Accept = true;
 
         bob.Waits.Single(w => w.time == VoiceRoom.RetryDelay).done.SetResult();

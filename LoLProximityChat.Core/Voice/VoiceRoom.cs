@@ -47,6 +47,11 @@ public sealed class VoiceRoom(
         }
     }
 
+    public (string name, IVoicePeer peer)[] Peers
+    {
+        get { lock (_lock) return _peers.Select(p => (p.Key, p.Value)).ToArray(); }
+    }
+
     public void PlayerLeft(string name)
     {
         lock (_lock) Drop(name);
