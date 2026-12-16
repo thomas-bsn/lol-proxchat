@@ -6,6 +6,7 @@
         x:Class="LoLProximityChat.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="Rift Voice" Width="1000" Height="760" MinWidth="820" MinHeight="620"
+        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="40"
         Icon="avares://RiftVoice/Assets/icon.ico">
 
     <Window.Resources>
@@ -74,8 +75,10 @@
             </Rectangle>
         </Panel>
 
-        <!-- Top bar -->
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Margin="24,16,16,0">
+        <!-- Top bar, in the title bar: no system title, the window buttons float top right (150 px kept free for them).
+             Dragging its empty space moves the window, a double click maximizes. -->
+        <Border Grid.Row="0" Padding="24,10,150,0" Background="Transparent" PointerPressed="OnTitleBarPressed">
+        <Grid ColumnDefinitions="*,Auto,Auto">
             <TextBlock Classes="h2" Text="RIFT VOICE" VerticalAlignment="Center" LetterSpacing="1"/>
             <!-- Waiting screen status: one dot each, the details on hover -->
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" Margin="0,0,6,0" VerticalAlignment="Center"
@@ -98,6 +101,7 @@
                 <Path Classes="icon" Data="{StaticResource GearIcon}"/>
             </Button>
         </Grid>
+        </Border>
 
         <Panel Grid.Row="1">
             <!-- 1. First launch -->

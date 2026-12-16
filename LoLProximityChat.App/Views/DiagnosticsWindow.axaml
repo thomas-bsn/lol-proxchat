@@ -5,12 +5,18 @@
         x:Class="LoLProximityChat.App.Views.DiagnosticsWindow"
         x:DataType="vm:MainViewModel"
         Title="{l:Tr DiagnosticsWindowTitle}" Width="560" Height="420"
+        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="40"
         Icon="avares://RiftVoice/Assets/icon.ico">
     <!-- Refreshed every second by MainViewModel -->
-    <Border Classes="surface" Margin="16">
-        <ScrollViewer>
-            <SelectableTextBlock Text="{Binding DiagnosticText}" TextWrapping="Wrap"
-                                 FontFamily="Consolas,Menlo,monospace" FontSize="12"/>
-        </ScrollViewer>
-    </Border>
+    <Grid RowDefinitions="Auto,*">
+        <!-- Title bar like the main window's: drag to move, window buttons top right -->
+        <TextBlock Classes="h2" Text="{l:Tr DiagnosticsWindowTitle}" Padding="16,10,150,0" Height="40"
+                   Background="Transparent" PointerPressed="OnTitleBarPressed"/>
+        <Border Grid.Row="1" Classes="surface" Margin="16,8,16,16">
+            <ScrollViewer>
+                <SelectableTextBlock Text="{Binding DiagnosticText}" TextWrapping="Wrap"
+                                     FontFamily="Consolas,Menlo,monospace" FontSize="12"/>
+            </ScrollViewer>
+        </Border>
+    </Grid>
 </Window>
