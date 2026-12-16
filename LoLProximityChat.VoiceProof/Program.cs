@@ -194,7 +194,8 @@ class Peer
         _decoder = OpusCodecFactory.CreateDecoder(48000, 1);
         _buffer = new BufferedWaveProvider(new WaveFormat(48000, 16, 1))
         {
-            BufferDuration = TimeSpan.FromMilliseconds(500),
+            // Once a burst filled it, the buffer never drained: 0.5 s of lag for good. Capped, a burst drops a few ms instead.
+            BufferDuration = TimeSpan.FromMilliseconds(150),
             DiscardOnBufferOverflow = true,
         };
         _gain = new SmoothGain(_buffer.ToSampleProvider());
