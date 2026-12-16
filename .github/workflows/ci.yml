@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev] # dev: build and tests only, the release job runs on main
   pull_request:
 
 permissions:
