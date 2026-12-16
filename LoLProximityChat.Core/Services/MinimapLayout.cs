@@ -44,13 +44,17 @@ namespace LoLProximityChat.Core.Services
             }
         }
 
+        // League's install folder as the client reports it (LobbyPoller), when no game runs to tell us
+        public static string? InstallDirectory;
+
         // Config/ sits next to the Game/ folder holding "League of Legends.exe"
         public static MinimapLayout? Load()
         {
             try
             {
                 var exe = System.Diagnostics.Process.GetProcessesByName("League of Legends").FirstOrDefault()?.MainModule?.FileName;
-                var root = exe != null ? Path.GetDirectoryName(Path.GetDirectoryName(exe))! : @"C:\Riot Games\League of Legends";
+                var root = exe != null ? Path.GetDirectoryName(Path.GetDirectoryName(exe))!
+                         : InstallDirectory ?? @"C:\Riot Games\League of Legends";
                 var path = Path.Combine(root, "Config", "PersistedSettings.json");
                 return File.Exists(path) ? FromPersistedSettings(File.ReadAllText(path)) : null;
             }

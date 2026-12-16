@@ -2,6 +2,9 @@ using System.Text.Json;
 
 namespace LoLProximityChat.Core.Services
 {
+    // How to reach the running client's API, and where League is installed
+    public record LeagueClientInfo(int Port, string Token, string InstallDirectory);
+
     // RiotId is "" when the lobby entry has no gameName/tagLine: resolve it from the puuid.
     public record LobbyMember(string RiotId, string Puuid);
 
@@ -13,6 +16,17 @@ namespace LoLProximityChat.Core.Services
         {
             var parts = text.Trim().Split(':');
             return parts.Length >= 5 && int.TryParse(parts[2], out var port) ? (port, parts[3]) : null;
+        }
+
+        // LeagueClientUx.exe's command line: "--app-port=…" "--remoting-auth-token=…" "--install-directory=…".
+        // Works wherever League is installed, unlike the default lockfile path.
+        public static LeagueClientInfo? ParseCommandLine(string commandLine)
+        {
+            string Arg(string name) => System.Text.RegularExpressions.Regex.Match(commandLine,
+                $@"(?<![\w-])--{name}=([^""]+?)(?=""|\s--|$)") is { Success: true } m ? m.Groups[1].Value.Trim() : "";
+            return int.TryParse(Arg("app-port"), out var port) && Arg("remoting-auth-token") is { Length: > 0 } token
+                ? new LeagueClientInfo(port, token, Arg("install-directory"))
+                : null;
         }
 
         // GET /lol-lobby/v2/lobby. null = not a custom lobby. members holds the humans only.

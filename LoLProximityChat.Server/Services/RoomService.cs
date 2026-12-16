@@ -7,6 +7,7 @@
             public required string ConnectionId;
             public required string Discord;
             public (float x, float y)? Position; // null tant que le client n'en a pas envoyé
+            public bool Dead; // a dead player is heard only by the dead
         }
 
         // gameId → playerName → joueur : un même pseudo dans deux rooms = deux joueurs distincts
@@ -74,9 +75,20 @@
             }
         }
 
+        // retourne la room du joueur de cette connexion, ou null s'il n'a pas rejoint
+        public string? SetDead(string connectionId, bool dead)
+        {
+            lock (_lock)
+            {
+                if (!_connections.TryGetValue(connectionId, out var key)) return null;
+                _rooms[key.gameId][key.playerName].Dead = dead;
+                return key.gameId;
+            }
+        }
+
         public Dictionary<string, (string connectionId, Dictionary<string, float> volumes)> ComputeVolumes(string gameId)
         {
-            Dictionary<string, (string connectionId, (float x, float y) pos)> positioned;
+            Dictionary<string, (string connectionId, (float x, float y) pos, bool dead)> positioned;
             List<string> unpositioned;
             HashSet<string> audible; // players with a Discord account: the only ones a listener can hear
 
@@ -85,7 +97,7 @@
                 if (!_rooms.TryGetValue(gameId, out var room)) return new();
                 // un joueur sans position reçue n'est pas auditeur, et les autres l'entendent à 0
                 positioned   = room.Where(p => p.Value.Position.HasValue)
-                                   .ToDictionary(p => p.Key, p => (p.Value.ConnectionId, p.Value.Position!.Value));
+                                   .ToDictionary(p => p.Key, p => (p.Value.ConnectionId, p.Value.Position!.Value, p.Value.Dead));
                 unpositioned = room.Where(p => !p.Value.Position.HasValue).Select(p => p.Key).ToList();
                 audible      = room.Where(p => p.Value.Discord != "").Select(p => p.Key).ToHashSet();
             }
@@ -99,7 +111,9 @@
                 {
                     // a volume nobody can hear would only be a radar on that player's position
                     if (speaker.Key == listener.Key || !audible.Contains(speaker.Key)) continue;
-                    volumes[speaker.Key] = CalculateVolume(listener.Value.pos, speaker.Value.pos);
+                    // the dead hear everyone nearby, the living don't hear the dead
+                    volumes[speaker.Key] = speaker.Value.dead && !listener.Value.dead
+                        ? 0f : CalculateVolume(listener.Value.pos, speaker.Value.pos);
                 }
                 foreach (var speaker in unpositioned.Where(audible.Contains))
                     volumes[speaker] = 0f;

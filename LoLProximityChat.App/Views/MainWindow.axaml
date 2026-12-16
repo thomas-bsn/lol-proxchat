@@ -1,21 +1,27 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:chrome="using:Avalonia.Controls.Chrome"
         xmlns:vm="using:LoLProximityChat.App.ViewModels"
         xmlns:l="using:LoLProximityChat.App.Localization"
         xmlns:core="using:LoLProximityChat.Core.Services"
         x:Class="LoLProximityChat.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="Rift Voice" Width="1000" Height="760" MinWidth="820" MinHeight="620"
+        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="40"
+        chrome:WindowDrawnDecorations.TitleBarDecorations="MinimizeButton,MaximizeButton,CloseButton"
         Icon="avares://RiftVoice/Assets/icon.ico">
 
     <Window.Resources>
         <!-- One player card. Each team list sets TeamBrush, the tinted placeholder under the splash art. -->
         <DataTemplate x:Key="PlayerCardTemplate" x:DataType="vm:PlayerCard">
-            <Border Classes="surface" Classes.dead="{Binding IsDead}" Classes.local="{Binding IsLocal}"
-                    Padding="0" Margin="6" ClipToBounds="True" BorderThickness="2" BorderBrush="Transparent">
+            <!-- no BorderBrush attribute here: a local value would beat the styles below -->
+            <Border Classes="surface card" Classes.local="{Binding IsLocal}" Classes.talking="{Binding IsTalking}"
+                    Padding="0" Margin="6" ClipToBounds="True" BorderThickness="3">
                 <Border.Styles>
-                    <Style Selector="Border.dead"><Setter Property="Opacity" Value="0.4"/></Style>
-                    <Style Selector="Border.local"><Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/></Style>
+                    <Style Selector="Border.card"><Setter Property="BorderBrush" Value="Transparent"/></Style>
+                    <Style Selector="Border.local"><Setter Property="BorderBrush" Value="#5A6070"/></Style>
+                    <!-- declared after .local: talking wins on your own card too -->
+                    <Style Selector="Border.talking"><Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/></Style>
                 </Border.Styles>
                 <!-- The splash art fills the card down to the name row: no empty band, the fade only under the champion name -->
                 <Grid RowDefinitions="*,Auto">
@@ -35,11 +41,6 @@
                         </Rectangle>
                         <TextBlock Classes="h2" Text="{Binding ChampionName}" VerticalAlignment="Bottom"
                                    Margin="10,0,10,4" TextTrimming="CharacterEllipsis"/>
-                        <!-- IsTalking is only ever true on ally cards (#13) -->
-                        <Border IsVisible="{Binding IsTalking}" Background="{StaticResource AccentBrush}" CornerRadius="4"
-                                Padding="6,2" Margin="8" HorizontalAlignment="Right" VerticalAlignment="Top">
-                            <TextBlock Text="{l:Tr Talking}" FontSize="11" FontWeight="SemiBold" Foreground="#0F1116"/>
-                        </Border>
                     </Panel>
                     <Grid Grid.Row="1" ColumnDefinitions="Auto,*" Margin="10,0,10,10">
                         <Border Width="20" Height="20" CornerRadius="10" ClipToBounds="True" Margin="0,0,6,0"
@@ -76,8 +77,10 @@
             </Rectangle>
         </Panel>
 
-        <!-- Top bar -->
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Margin="24,16,16,0">
+        <!-- Top bar, in the title bar: no system title, the window buttons float top right (150 px kept free for them).
+             Dragging its empty space moves the window, a double click maximizes. -->
+        <Border Grid.Row="0" Padding="24,10,150,0" Background="Transparent" PointerPressed="OnTitleBarPressed">
+        <Grid ColumnDefinitions="*,Auto,Auto">
             <TextBlock Classes="h2" Text="RIFT VOICE" VerticalAlignment="Center" LetterSpacing="1"/>
             <!-- Waiting screen status: one dot each, the details on hover -->
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" Margin="0,0,6,0" VerticalAlignment="Center"
@@ -100,6 +103,7 @@
                 <Path Classes="icon" Data="{StaticResource GearIcon}"/>
             </Button>
         </Grid>
+        </Border>
 
         <Panel Grid.Row="1">
             <!-- 1. First launch -->
@@ -178,11 +182,7 @@
 
             <!-- 3. In game -->
             <Grid IsVisible="{Binding IsInGame}" RowDefinitions="Auto,Auto,*,Auto,*" Margin="18,12,18,18">
-                <Grid ColumnDefinitions="*,Auto" Margin="6,0,6,8">
-                    <TextBlock Classes="secondary" Text="{Binding RoomText}" VerticalAlignment="Center"/>
-                    <ToggleButton Grid.Column="1" Content="{Binding ProximityText}"
-                                  IsChecked="{Binding ProximityEnabled}"/>
-                </Grid>
+                <TextBlock Classes="secondary" Text="{Binding RoomText}" Margin="6,0,6,8"/>
                 <TextBlock Grid.Row="1" Classes="secondary" Text="{l:Tr YourTeam}" FontSize="12" LetterSpacing="1" Margin="6,0"/>
                 <ItemsControl Grid.Row="2" ItemsSource="{Binding Allies}" ItemTemplate="{StaticResource PlayerCardTemplate}">
                     <ItemsControl.Resources>

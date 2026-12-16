@@ -6,6 +6,21 @@ public class LcuLobbyTests
     public void Lockfile_gives_port_and_password()
         => Assert.Equal((52437, "abc_DEF-123"), LcuLobby.ParseLockfile("LeagueClient:18832:52437:abc_DEF-123:https"));
 
+    // LeagueClientUx.exe's command line (trimmed), League installed outside C:\Riot Games
+    private const string ClientCommandLine =
+        "\"D:/Games/Riot Games/League of Legends/LeagueClientUx.exe\" \"--riotclient-auth-token=rc-token\" " +
+        "\"--riotclient-app-port=61000\" \"--remoting-auth-token=Ab_c-12\" \"--app-port=52437\" " +
+        "\"--install-directory=D:\\Games\\Riot Games\\League of Legends\" \"--app-name=LeagueClient\"";
+
+    [Fact]
+    public void Client_command_line_gives_port_token_and_install_directory()
+        => Assert.Equal(new LeagueClientInfo(52437, "Ab_c-12", @"D:\Games\Riot Games\League of Legends"),
+                        LcuLobby.ParseCommandLine(ClientCommandLine));
+
+    [Fact]
+    public void Command_line_without_the_client_api_gives_nothing()
+        => Assert.Null(LcuLobby.ParseCommandLine("\"LeagueClientUx.exe\" \"--riotclient-app-port=61000\""));
+
     [Fact]
     public void Malformed_lockfile_gives_nothing()
         => Assert.Null(LcuLobby.ParseLockfile("LeagueClient:18832"));

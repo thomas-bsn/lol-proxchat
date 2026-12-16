@@ -53,9 +53,19 @@ namespace LoLProximityChat.Core.Services
 
         private async Task<LobbyState?> FetchLobbyAsync()
         {
-            var lockfile = LockfilePath();
-            if (!File.Exists(lockfile)) { Status = $"League client not found (no {lockfile})"; return null; }
-            if (LcuLobby.ParseLockfile(ReadShared(lockfile)) is not var (port, password)) { Status = "unreadable lockfile"; return null; }
+            int port; string password;
+            if (FindClient() is { } client)
+            {
+                (port, password) = (client.Port, client.Token);
+                if (client.InstallDirectory != "") MinimapLayout.InstallDirectory = client.InstallDirectory;
+            }
+            else
+            {
+                var lockfile = LockfilePath();
+                if (!File.Exists(lockfile)) { Status = $"League client not found (no LeagueClientUx process, no {lockfile})"; return null; }
+                if (LcuLobby.ParseLockfile(ReadShared(lockfile)) is not var (p, pw)) { Status = "unreadable lockfile"; return null; }
+                (port, password) = (p, pw);
+            }
 
             var baseUrl = $"https://127.0.0.1:{port}";
             var auth = new AuthenticationHeaderValue("Basic",
@@ -90,6 +100,22 @@ namespace LoLProximityChat.Core.Services
             if (local == "") { Status = "no Riot ID for the current summoner"; return null; }
             Status = $"custom, {names.Count} player(s): {string.Join(", ", names)}";
             return new LobbyState(local, names);
+        }
+
+        // .NET's Process can't read another process's command line: WMI can (null if League runs elevated and we don't)
+        private static LeagueClientInfo? FindClient()
+        {
+            try
+            {
+                using var searcher = new System.Management.ManagementObjectSearcher(
+                    "SELECT CommandLine FROM Win32_Process WHERE Name = 'LeagueClientUx.exe'");
+                foreach (var process in searcher.Get())
+                    using (process)
+                        if (process["CommandLine"] is string commandLine && LcuLobby.ParseCommandLine(commandLine) is { } client)
+                            return client;
+            }
+            catch (System.Management.ManagementException) { }
+            return null;
         }
 
         // The lockfile sits next to LeagueClient.exe

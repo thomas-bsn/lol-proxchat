@@ -11,6 +11,16 @@ namespace LoLProximityChat.App.Views
         private readonly MainViewModel _vm = new();
         private DiagnosticsWindow? _diagnostics;
 
+        // Custom title bar: drag to move, double click to maximize
+        private void OnTitleBarPressed(object? sender, Avalonia.Input.PointerPressedEventArgs e)
+        {
+            if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+            if (e.ClickCount == 2 && CanResize)
+                WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+            else
+                BeginMoveDrag(e);
+        }
+
         public MainWindow()
         {
             AvaloniaXamlLoader.Load(this);

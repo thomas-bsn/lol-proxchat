@@ -9,7 +9,7 @@ catch (ArgumentException ex)
     return 1;
 }
 
-var serverUrl       = $"{opts.ServerUrl}/proximity?v=1"; // the server's MinClientVersion
+var serverUrl       = $"{opts.ServerUrl}/proximity?v=2"; // the server's MinClientVersion
 var gameId          = opts.Room;
 var playerName      = opts.Name;
 var discordUsername = opts.Discord; // doit être dans ton vocal Discord pour que son volume varie
@@ -47,11 +47,12 @@ Console.WriteLine($"[OK] JoinGame envoyé → room {gameId}");
 // Démarre juste à côté du centre de la map (position du mode test du client)
 float x = 7227f, y = 7400;
 
-Console.WriteLine("Commandes : R (rapprocher de 500), E (éloigner de 500), M (centre/proche), F (loin, hors range), Q (quitter)");
+Console.WriteLine("Commandes : R (rapprocher de 500), E (éloigner de 500), M (centre/proche), F (loin, hors range), D (mort / vivant), Q (quitter)");
 
 var cts = new CancellationTokenSource();
 
 (float, float)? lastPos = null;
+var dead = false;
 
 // Envoie la position toutes les secondes en background (affichée seulement quand elle change)
 _ = Task.Run(async () =>
@@ -77,6 +78,11 @@ while (true)
         case ConsoleKey.E: (x, y) = FakePlayerArgs.Step(x, y, 7400, 7400, 500); break;
         case ConsoleKey.M: x = 7400; y = 7400; Console.WriteLine("\n[MOVE] Centre de la map (même position que le mode test)"); break;
         case ConsoleKey.F: x = 4000;  y = 4000; Console.WriteLine("\n[MOVE] Far (hors range)"); break;
+        case ConsoleKey.D:
+            dead = !dead;
+            await connection.InvokeAsync("SetDead", dead);
+            Console.WriteLine(dead ? "\n[DEAD] Mort : seuls les morts t'entendent" : "\n[ALIVE] Vivant");
+            break;
         case ConsoleKey.Q:
             cts.Cancel();
             await connection.InvokeAsync("LeaveGame");

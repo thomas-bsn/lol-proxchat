@@ -1,3 +1,4 @@
+using System.Text.Json;
 using LoLProximityChat.Core.Audio;
 
 namespace LoLProximityChat.Core.Services
@@ -18,6 +19,41 @@ namespace LoLProximityChat.Core.Services
                 : [$"{LoadingArt}{championId}_{skinId}.jpg", $"{LoadingArt}{championId}_0.jpg"];
         }
 
+        // Data Dragon's champion file (en_US): skins and chromas by number, a chroma named "<parent skin> (<color>)".
+        // A chroma has no loading art of its own: its parent skin's art is shown instead.
+        public static int ArtSkinNum(string championJson, int skinId)
+        {
+            using var doc = JsonDocument.Parse(championJson);
+            var skins = doc.RootElement.GetProperty("data").EnumerateObject().First().Value.GetProperty("skins")
+                .EnumerateArray().Select(s => (Num: s.GetProperty("num").GetInt32(), Name: s.GetProperty("name").GetString() ?? ""))
+                .ToList();
+            var name = skins.Where(s => s.Num == skinId).Select(s => s.Name).FirstOrDefault() ?? "";
+            var cut = name.LastIndexOf(" (", StringComparison.Ordinal);
+            if (cut <= 0 || !name.EndsWith(')')) return skinId;
+            var parent = name[..cut];
+            return skins.Where(s => s.Name == parent).Select(s => (int?)s.Num).FirstOrDefault() ?? skinId;
+        }
+
+        // The skin whose art to show for this played skin (the played one if anything fails)
+        public static async Task<int> ArtSkinNumAsync(string rawChampionName, int skinId, HttpClient http)
+        {
+            if (skinId == 0) return 0;
+            try
+            {
+                using var versions = JsonDocument.Parse(await http.GetStringAsync("https://ddragon.leagueoflegends.com/api/versions.json"));
+                var version = versions.RootElement[0].GetString();
+                var championId = rawChampionName[(rawChampionName.LastIndexOf('_') + 1)..];
+                return ArtSkinNum(await http.GetStringAsync(
+                    $"https://ddragon.leagueoflegends.com/cdn/{version}/data/en_US/champion/{championId}.json"), skinId);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException
+                                          or KeyNotFoundException or InvalidOperationException)
+            {
+                Console.WriteLine($"[CardArt] skin {rawChampionName} {skinId}: {ex.Message}");
+                return skinId;
+            }
+        }
+
         public static string AvatarUrl(DiscordUser user) => user.Avatar != null
             ? $"https://cdn.discordapp.com/avatars/{user.Id}/{user.Avatar}.png"
             : $"https://cdn.discordapp.com/embed/avatars/{(ulong.TryParse(user.Id, out var id) ? (id >> 22) % 6 : 0)}.png";
@@ -29,10 +65,10 @@ namespace LoLProximityChat.Core.Services
                 Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(url)))[..16]
                 + Path.GetExtension(new Uri(url).AbsolutePath));
 
-            if (urls.Select(PathOf).FirstOrDefault(File.Exists) is { } cached) return cached;
-
+            // in order: a fallback cached on disk must not hide a better url not fetched yet
             foreach (var url in urls)
             {
+                if (File.Exists(PathOf(url))) return PathOf(url);
                 try
                 {
                     using var response = await http.GetAsync(url);

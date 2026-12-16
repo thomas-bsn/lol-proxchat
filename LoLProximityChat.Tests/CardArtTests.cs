@@ -17,6 +17,28 @@ public class CardArtTests
             CardArt.SplashUrls("game_character_displayname_MonkeyKing", 7));
     }
 
+    // Data Dragon's champion/Zed.json (trimmed): chromas are numbered among the skins
+    private const string ZedJson = """
+        { "data": { "Zed": { "skins": [
+            { "num": 0, "name": "default" },
+            { "num": 13, "name": "Galaxy Slayer Zed", "chromas": true },
+            { "num": 29, "name": "Galaxy Slayer Zed (Merc)", "chromas": false },
+            { "num": 30, "name": "Prestige PROJECT: Zed", "chromas": false }
+        ] } } }
+        """;
+
+    [Fact]
+    public void A_chroma_shows_its_parent_skin_art()
+        => Assert.Equal(13, CardArt.ArtSkinNum(ZedJson, 29));
+
+    [Fact]
+    public void A_skin_shows_its_own_art()
+        => Assert.Equal(30, CardArt.ArtSkinNum(ZedJson, 30));
+
+    [Fact]
+    public void A_skin_missing_from_data_dragon_keeps_its_number()
+        => Assert.Equal(99, CardArt.ArtSkinNum(ZedJson, 99));
+
     [Fact]
     public void Base_skin_has_a_single_splash_url()
     {
@@ -70,10 +92,20 @@ public class CardArtTests
         Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(path));
         Assert.Equal(["https://x/a.jpg", "https://x/b.jpg"], handler.Requests);
 
-        // second time: served from disk, no request
+        // second time: b served from disk, only a is asked again
         handler.Requests.Clear();
         Assert.Equal(path, await CardArt.FetchAsync(["https://x/a.jpg", "https://x/b.jpg"], dir, http));
-        Assert.Empty(handler.Requests);
+        Assert.Equal(["https://x/a.jpg"], handler.Requests);
+    }
+
+    [Fact]
+    public async Task A_cached_fallback_does_not_hide_the_first_url()
+    {
+        var dir = NewCacheDir();
+        var http = new HttpClient(new FakeHandler("https://x/a.jpg", "https://x/b.jpg"));
+        var fallback = await CardArt.FetchAsync(["https://x/b.jpg"], dir, http); // e.g. the base skin, shown earlier
+
+        Assert.NotEqual(fallback, await CardArt.FetchAsync(["https://x/a.jpg", "https://x/b.jpg"], dir, http));
     }
 
     [Fact]

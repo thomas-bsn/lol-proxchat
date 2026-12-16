@@ -17,7 +17,7 @@ namespace LoLProximityChat.Server.Hubs
         }
 
         // Older clients (no ?v= or a lower one) get "UpdateRequired" and are dropped
-        public const int MinClientVersion = 1;
+        public const int MinClientVersion = 2; // 2: clients report their death (SetDead)
 
         public override async Task OnConnectedAsync()
         {
@@ -58,7 +58,17 @@ namespace LoLProximityChat.Server.Hubs
         {
             var gameId = _rooms.UpdatePosition(Context.ConnectionId, x, y);
             if (gameId is null) return; // pas encore rejoint
+            await SendVolumesAsync(gameId);
+        }
 
+        public async Task SetDead(bool dead)
+        {
+            if (_rooms.SetDead(Context.ConnectionId, dead) is { } gameId)
+                await SendVolumesAsync(gameId);
+        }
+
+        private async Task SendVolumesAsync(string gameId)
+        {
             var volumeMap = _rooms.ComputeVolumes(gameId);
             foreach (var (_, (connId, volumes)) in volumeMap)
                 await Clients.Client(connId).SendAsync("VolumesUpdated", volumes);

@@ -15,13 +15,16 @@ app.MapHub<ProximityHub>("/proximity");
 
 // ── Endpoint OAuth Discord ─────────────────────────────────────────────────
 // Lu au démarrage : sans secret le serveur refuse de démarrer plutôt que d'envoyer null à Discord.
-var clientId     = Environment.GetEnvironmentVariable("DISCORD_CLIENT_ID")
+// an empty variable (e.g. a compose default "${VAR:-}") counts as missing
+static string? Env(string name) => Environment.GetEnvironmentVariable(name) is { Length: > 0 } v ? v : null;
+
+var clientId     = Env("DISCORD_CLIENT_ID")
                    ?? builder.Configuration["Discord:ClientId"]
                    ?? throw new InvalidOperationException("DISCORD_CLIENT_ID (ou Discord:ClientId) manquant");
-var clientSecret = Environment.GetEnvironmentVariable("DISCORD_CLIENT_SECRET")
+var clientSecret = Env("DISCORD_CLIENT_SECRET")
                    ?? builder.Configuration["Discord:ClientSecret"]
                    ?? throw new InvalidOperationException("DISCORD_CLIENT_SECRET (ou Discord:ClientSecret) manquant");
-var redirectUri  = Environment.GetEnvironmentVariable("DISCORD_REDIRECT_URI")
+var redirectUri  = Env("DISCORD_REDIRECT_URI")
                    ?? builder.Configuration["Discord:RedirectUri"]
                    ?? "http://localhost";
 

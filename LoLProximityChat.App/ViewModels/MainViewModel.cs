@@ -73,13 +73,6 @@ namespace LoLProximityChat.App.ViewModels
         [ObservableProperty] private IReadOnlyList<PlayerCard> _enemies = [];
         [ObservableProperty] private string _roomText = "";
 
-        [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(ProximityText))]
-        private bool _proximityEnabled = true;
-        public string ProximityText => Loc.T(ProximityEnabled ? "ProximityOn" : "ProximityOff");
-
-        partial void OnProximityEnabledChanged(bool value) => Session.ProximityEnabled = value;
-
         // ── Test mode ─────────────────────────────────────────────────────────
         public string LocalPlayerName => Session.LocalPlayerName;
         public bool CanTest => AppConfig.DevBuild; // the community build has no test mode
@@ -326,13 +319,15 @@ namespace LoLProximityChat.App.ViewModels
         {
             _lastState = state;
             var myTeam = state.LocalPlayer?.Team ?? "ORDER";
+            var meDead = state.LocalPlayer?.IsDead ?? false;
             List<PlayerCard> Cards(bool mine) => state.Players
                 .Where(p => (p.Team == myTeam) == mine)
                 // Talking on allies only: on an enemy it would reveal a player hidden in the fog of war
                 .Select(p => new PlayerCard(p.ChampionName, p.Name, p.IsDead, p.IsLocalPlayer,
-                    Art(CardArt.SplashUrls(p.RawChampionName, p.SkinId)),
+                    Splash(p),
                     Session.FindVoiceUser(p.Name) is { } user ? Art([CardArt.AvatarUrl(user)]) : null,
-                    mine && Session.IsTalking(p.Name)))
+                    // the living don't hear the dead: only a dead player sees them talk
+                    mine && (!p.IsDead || meDead) && Session.IsTalking(p.Name)))
                 .ToList();
 
             var allies  = Cards(true);
@@ -363,6 +358,47 @@ namespace LoLProximityChat.App.ViewModels
                 _artBitmaps[path] = bitmap;
             }
             return bitmap;
+        }
+
+        // Skin whose art a card shows: a chroma's parent skin. Until Data Dragon answers, the played skin (or base).
+        private readonly Dictionary<(string, int), Task<int>> _artSkins = new();
+        private int ArtSkin(PlayerInfo p)
+        {
+            if (p.SkinId == 0) return 0;
+            if (!_artSkins.TryGetValue((p.RawChampionName, p.SkinId), out var skin))
+                _artSkins[(p.RawChampionName, p.SkinId)] = skin = CardArt.ArtSkinNumAsync(p.RawChampionName, p.SkinId, ArtHttp);
+            return skin.IsCompletedSuccessfully ? skin.Result : p.SkinId;
+        }
+
+        private Bitmap? Splash(PlayerInfo p)
+        {
+            var art = Art(CardArt.SplashUrls(p.RawChampionName, ArtSkin(p)));
+            return art != null && p.IsDead ? Grey(art) : art;
+        }
+
+        // Black and white copy of an art, for dead players' cards
+        private readonly Dictionary<Bitmap, Bitmap> _greyArt = new();
+        private Bitmap Grey(Bitmap art)
+        {
+            if (_greyArt.TryGetValue(art, out var grey)) return grey;
+            var size = art.PixelSize;
+            var stride = size.Width * 4;
+            var pixels = new byte[stride * size.Height];
+            var handle = System.Runtime.InteropServices.GCHandle.Alloc(pixels, System.Runtime.InteropServices.GCHandleType.Pinned);
+            try
+            {
+                var ptr = handle.AddrOfPinnedObject();
+                art.CopyPixels(new Avalonia.PixelRect(size), ptr, pixels.Length, stride); // Bgra8888, premultiplied
+                for (var i = 0; i < pixels.Length; i += 4)
+                {
+                    var l = (byte)((pixels[i] * 29 + pixels[i + 1] * 150 + pixels[i + 2] * 77) >> 8);
+                    pixels[i] = pixels[i + 1] = pixels[i + 2] = l;
+                }
+                grey = new Bitmap(Avalonia.Platform.PixelFormat.Bgra8888, Avalonia.Platform.AlphaFormat.Premul,
+                                  ptr, size, art.Dpi, stride);
+            }
+            finally { handle.Free(); }
+            return _greyArt[art] = grey;
         }
 
         private static async Task<string?> FetchLaterAsync(IReadOnlyList<string> urls)
