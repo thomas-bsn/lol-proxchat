@@ -42,7 +42,7 @@ await connection.StartAsync();
 Console.WriteLine($"[OK] Connecté à {serverUrl} — connectionId={connection.ConnectionId}");
 
 await connection.InvokeAsync("JoinGame", gameId, playerName, discordUsername);
-await connection.InvokeAsync("SetChampion", opts.Champion, 0, "CHAOS");
+await connection.InvokeAsync("SetChampion", opts.Champion, 0, opts.Team);
 Console.WriteLine($"[OK] JoinGame envoyé → room {gameId} ({opts.Champion})");
 
 // Démarre juste à côté du centre de la map (position du mode test du client)

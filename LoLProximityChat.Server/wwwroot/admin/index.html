@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Rift Voice admin</title>
+<link rel="stylesheet" href="/admin/admin.css">
+<link rel="icon" href="/admin/favicon.ico">
+</head>
+<body>
+<main>
+<header class="top">
+  <span class="brand">RIFT VOICE ADMIN</span>
+  <nav class="tabs" aria-label="Sections">
+    <a href="#live" id="tab-live">Live</a>
+    <a href="#history" id="tab-history">History</a>
+  </nav>
+  <span class="grow"></span>
+  <span class="live" id="status"><span class="dot" aria-hidden="true"></span>Live · every 2 s</span>
+  <form method="post" action="/admin/logout"><button class="btn" type="submit">Sign out</button></form>
+</header>
+<p class="banner" id="unreachable" role="alert" hidden>Server unreachable: showing the last data received. Retrying every 2 s.</p>
+
+<div id="view-live">
+<section aria-labelledby="h-server">
+  <div class="row spread"><h2 id="h-server">SERVER</h2><span class="muted" id="server-info"></span></div>
+  <div class="tiles" id="health"></div>
+</section>
+<section aria-labelledby="h-res" style="margin-top:28px">
+  <h2 id="h-res">RESOURCES</h2>
+  <div class="cards" id="resources"></div>
+</section>
+<section aria-labelledby="h-rooms" style="margin-top:28px">
+  <div class="row spread"><h2 id="h-rooms">ROOMS</h2><span class="muted">Newest first · a room opens in its own window, with its live log</span></div>
+  <div class="field search"><label for="q">Search players</label><input id="q" type="search" placeholder="Riot ID, Discord name or champion" autocomplete="off"></div>
+  <p class="muted" id="match-text" hidden></p>
+  <div class="table" id="rooms"></div>
+  <div class="pager" id="rooms-pager"></div>
+</section>
+</div>
+
+<div id="view-history" hidden>
+<section aria-labelledby="h-hist">
+  <div class="row spread"><h2 id="h-hist">LAST GAMES</h2><span class="muted">Newest first · kept 30 days</span></div>
+  <div class="tiles" id="hist-stats"></div>
+  <div class="field search"><label for="hq">Search games</label><input id="hq" type="search" placeholder="Riot ID, Discord name or champion" autocomplete="off"></div>
+  <div class="table" id="games"></div>
+  <div class="pager" id="games-pager"></div>
+</section>
+</div>
+</main>
+<script src="/admin/admin.js"></script>
+<script>
+"use strict";
+const live = { q: "", page: 1, size: 10 };
+const hist = { q: "", page: 1, size: 10 };
+const tile = (label, value) => `<div class="tile"><span class="muted">${esc(label)}</span><span class="value">${esc(value)}</span></div>`;
+const roomLink = (code, test) => `<a class="code" href="/admin/rooms/${encodeURIComponent(code)}" target="_blank" rel="noopener" aria-label="Open room ${esc(code)} in a new window">${esc(code)} <span aria-hidden="true" class="muted">↗</span></a>${test && code !== "TEST" ? '<span class="badge">TEST</span>' : ""}`;
+const team = (players, t) => players.filter((p) => p.team === t).map((p) => esc(riotName(p.riot)) + (p.champion ? ` (${esc(p.champion)})` : "")).join(", ");
+
+function renderState(s) {
+  const h = s.health;
+  $("server-info").textContent = `protocol v${h.minClientVersion} · version ${h.version} · up ${duration(h.uptimeSeconds)}`;
+  setHtml($("health"), tile("Players", h.players) + tile("Rooms", h.rooms) + tile("Connections", h.connections)
+    + tile("Positions / s", h.positionsPerSecond) + tile("Volume updates / s", h.volumeMessagesPerSecond));
+
+  const sv = s.resources.server, m = s.resources.machine;
+  const load = m.loadAverage;
+  setHtml($("resources"), `<div class="card"><div class="row spread"><strong>Rift Voice server</strong><span class="muted">container</span></div>
+      ${meter("CPU", `${sv.cpuPercentOfOneCore} % of one core · ${sv.cores} cores`, sv.cpuPercentOfOneCore / 100 / sv.cores)}
+      ${meter("Memory", `${bytes(sv.memoryBytes)} of ${bytes(sv.memoryLimitBytes)}`, sv.memoryBytes / sv.memoryLimitBytes)}
+      <div class="row muted"><span>Threads ${sv.threads}</span><span>GC heap ${bytes(sv.gcHeapBytes)}</span><span>GC ${sv.gcCollections.join(" · ")}</span></div></div>
+    <div class="card"><div class="row spread"><strong>Machine</strong><span class="muted">${m.cores} cores · ${bytes(m.memoryTotalBytes)}</span></div>
+      ${load ? meter("Load (1 min)", `${load[0]} of ${m.cores}`, load[0] / m.cores) : '<p class="muted">Load: unavailable</p>'}
+      ${m.memoryTotalBytes ? meter("Memory", `${bytes(m.memoryTotalBytes - m.memoryAvailableBytes)} of ${bytes(m.memoryTotalBytes)}`, 1 - m.memoryAvailableBytes / m.memoryTotalBytes) : '<p class="muted">Memory: unavailable</p>'}
+      ${load ? `<div class="row muted"><span>Load 5 min ${load[1]}</span><span>15 min ${load[2]}</span></div>` : ""}</div>`);
+
+  const searching = s.matches != null;
+  $("match-text").hidden = !searching;
+  if (searching) {
+    $("match-text").textContent = `${s.matches.total} ${s.matches.total === 1 ? "player matches" : "players match"} “${live.q}”`;
+    const rows = s.matches.items.map((p) => `<tr><th scope="row"><div class="player">${icon(p.champion, p.team)}${esc(p.riot)}</div></th>
+      <td>${esc(p.champion || "—")}</td><td class="${p.discord ? "" : "warn"}">${esc(p.discord || "No Discord")}</td>
+      <td>${roomLink(p.room, p.test)}</td><td class="${p.dead ? "muted" : "ok"}">${p.dead ? "Dead" : "Alive"}</td></tr>`).join("");
+    setHtml($("rooms"), `<table><thead><tr><th scope="col">Player</th><th scope="col">Champion</th><th scope="col">Discord</th><th scope="col">Room</th><th scope="col">Status</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="5" class="empty">No player matches.</td></tr>'}</tbody></table>`);
+    pager("rooms-pager", s.matches, changeLive);
+  } else {
+    const rows = s.rooms.items.map((r) => `<tr><th scope="row">${roomLink(r.code, r.test)}</th>
+      <td><div class="teams">${r.test
+        ? `<span><span class="muted">Test</span> ${r.players.map((p) => esc(riotName(p.riot))).join(", ")}</span>`
+        : `<span><span class="blue">Blue</span> ${team(r.players, "ORDER") || "—"}</span><span><span class="red">Red</span> ${team(r.players, "CHAOS") || "—"}</span>`}</div></td>
+      <td><div>${time(r.started)}</div><div class="muted">${ago(r.started)}</div></td></tr>`).join("");
+    setHtml($("rooms"), `<table><thead><tr><th scope="col" style="width:18%">Room</th><th scope="col">Players</th><th scope="col" style="width:16%">Started</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="3" class="empty">No room yet. A room shows up when a custom game reaches its loading screen with Rift Voice running.</td></tr>'}</tbody></table>`);
+    pager("rooms-pager", s.rooms, changeLive);
+  }
+}
+
+const endLabel = { left: ["Game over", ""], lost: ["Connection lost", "warn"], restart: ["Server restart", "warn"] };
+function renderHistory(h) {
+  const st = h.stats;
+  setHtml($("hist-stats"), tile("Games today", st.today) + tile("Last 7 days", st.week) + tile("Average length", st.averageMinutes + " min") + tile("Players seen", st.playersSeen));
+  const rows = h.items.map((g) => {
+    const minutes = Math.round((new Date(g.ended) - new Date(g.started)) / 60000);
+    const [label, cls] = endLabel[g.reason] || [g.reason, ""];
+    const ended = new Date(g.ended);
+    return `<tr><td><div>${ended.toLocaleDateString([], { day: "numeric", month: "short" })}</div><div class="muted">${time(g.ended)}</div></td>
+      <th scope="row" class="code">${esc(g.code)}</th><td>${minutes} min</td>
+      <td><div class="teams"><span><span class="blue">Blue</span> ${team(g.players, "ORDER") || "—"}</span><span><span class="red">Red</span> ${team(g.players, "CHAOS") || "—"}</span></div></td>
+      <td class="${g.players.length >= 10 ? "ok" : "warn"}">${g.players.length} / 10</td><td class="${cls}">${esc(label)}</td></tr>`;
+  }).join("");
+  setHtml($("games"), `<table><thead><tr><th scope="col">Ended</th><th scope="col">Room</th><th scope="col">Length</th><th scope="col">Players</th><th scope="col">Rift Voice</th><th scope="col">End</th></tr></thead>
+    <tbody>${rows || `<tr><td colspan="6" class="empty">${hist.q ? "No game matches." : "No game yet."}</td></tr>`}</tbody></table>`);
+  pager("games-pager", h, changeHist);
+}
+
+const qs = (o) => new URLSearchParams({ q: o.q, page: o.page, size: o.size });
+let busy = false;
+async function refresh() {
+  if (busy) return;
+  busy = true;
+  try {
+    if (location.hash === "#history") renderHistory(await api("/admin/api/history?" + qs(hist)));
+    else renderState(await api("/admin/api/state?" + qs(live)));
+    $("unreachable").hidden = true;
+    $("status").innerHTML = '<span class="dot" aria-hidden="true"></span>Live · every 2 s';
+  } catch (e) {
+    $("unreachable").hidden = false;
+    $("status").innerHTML = '<span class="dot off" aria-hidden="true"></span>Unreachable';
+  } finally { busy = false; }
+}
+function changeLive(c) { Object.assign(live, c); refresh(); }
+function changeHist(c) { Object.assign(hist, c); refresh(); }
+
+let typing;
+const debounce = (fn) => (e) => { clearTimeout(typing); typing = setTimeout(() => fn(e.target.value.trim()), 250); };
+$("q").addEventListener("input", debounce((v) => changeLive({ q: v, page: 1 })));
+$("hq").addEventListener("input", debounce((v) => changeHist({ q: v, page: 1 })));
+
+function route() {
+  const history = location.hash === "#history";
+  $("view-live").hidden = history;
+  $("view-history").hidden = !history;
+  $("tab-live").toggleAttribute("aria-current", !history);
+  $("tab-history").toggleAttribute("aria-current", history);
+  if (history) $("tab-history").setAttribute("aria-current", "page"); else $("tab-live").setAttribute("aria-current", "page");
+  refresh();
+}
+window.addEventListener("hashchange", route);
+route();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

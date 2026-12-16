@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Rift Voice admin — room</title>
+<link rel="stylesheet" href="/admin/admin.css">
+<link rel="icon" href="/admin/favicon.ico">
+</head>
+<body>
+<main>
+<header class="top">
+  <span class="brand muted">RIFT VOICE · ROOM</span>
+  <h1 id="code"></h1>
+  <span class="badge" id="test" hidden>TEST</span>
+  <span class="muted grow" id="info"></span>
+  <span class="live" id="status"><span class="dot" aria-hidden="true"></span>Live</span>
+</header>
+<p class="banner" id="ended" role="status" hidden>This room is over: every player left. The last data received stays below.</p>
+<p class="banner" id="unreachable" role="alert" hidden>Server unreachable: retrying.</p>
+
+<div class="cards" id="teams"></div>
+
+<section aria-labelledby="h-log" class="card">
+  <div class="row">
+    <h2 id="h-log" class="grow">LIVE LOG</h2>
+    <div class="row" role="group" aria-label="Log lines" id="kinds">
+      <button type="button" class="btn" data-kind="" aria-pressed="true">All</button>
+      <button type="button" class="btn" data-kind="VOLUME" aria-pressed="false">Volume</button>
+      <button type="button" class="btn" data-kind="DEAD" aria-pressed="false">Deaths</button>
+      <button type="button" class="btn" data-kind="JOIN" aria-pressed="false">Joins</button>
+    </div>
+    <button type="button" class="btn" id="pause" aria-pressed="false">Pause</button>
+  </div>
+  <div class="log" id="log" role="log" aria-live="off"></div>
+  <p class="muted" style="margin:0">Volume lines are sampled: at most one per pair of players and per second. Distances reveal who is near whom: admin only, never sent to players.</p>
+</section>
+</main>
+<script src="/admin/admin.js"></script>
+<script>
+"use strict";
+const code = decodeURIComponent(location.pathname.split("/").pop());
+$("code").textContent = code;
+document.title = "Rift Voice admin — room " + code;
+let lastId = 0, kind = "", paused = false, over = false;
+const lines = [];
+
+function teamTable(title, cls, players) {
+  const rows = players.map((p) => `<tr><th scope="row"><div class="player">${icon(p.champion, p.team)}<div><div>${esc(p.riot)}</div>
+      <div class="muted">${esc(p.champion || "No champion yet")} · ${p.positioned ? "position received" : '<span class="warn">waiting for position</span>'}</div></div></div></th>
+    <td class="${p.discord ? "" : "warn"}">${esc(p.discord || "No Discord")}</td>
+    <td class="${p.dead ? "muted" : "ok"}">${p.dead ? "Dead" : "Alive"}</td><td class="muted">${ago(p.joined)}</td></tr>`).join("");
+  return `<section class="card" style="padding:0" aria-label="${esc(title)}"><h2 class="${cls}" style="padding:14px 16px 0">${esc(title.toUpperCase())}</h2>
+    <div class="table"><table><thead><tr><th scope="col">Player</th><th scope="col">Discord</th><th scope="col">Status</th><th scope="col">Joined</th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="4" class="empty">Nobody.</td></tr>'}</tbody></table></div></section>`;
+}
+
+function renderRoom(r) {
+  $("test").hidden = !r.test || r.code === "TEST";
+  const positioned = r.players.filter((p) => p.positioned).length;
+  $("info").textContent = `Started ${time(r.started)} · ${ago(r.started)} · positions ${positioned} / ${r.players.length}`;
+  const blue = r.players.filter((p) => p.team === "ORDER"), red = r.players.filter((p) => p.team === "CHAOS");
+  const unknown = r.players.filter((p) => p.team !== "ORDER" && p.team !== "CHAOS");
+  setHtml($("teams"), r.test || (!blue.length && !red.length)
+    ? teamTable(r.test ? "Test mode" : "Players", "", r.players)
+    : teamTable("Blue team", "blue", blue) + teamTable("Red team", "red", red) + (unknown.length ? teamTable("No team yet", "", unknown) : ""));
+}
+
+function renderLog() {
+  if (paused) return;
+  const el = $("log");
+  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 30;
+  el.innerHTML = lines.filter((l) => !kind || l.kind === kind || (kind === "JOIN" && l.kind === "LEAVE")).slice(-300)
+    .map((l) => `<div><span class="time">${new Date(l.time).toLocaleTimeString()}</span> <span class="k-${esc(l.kind)}">${esc(l.kind.padEnd(6))}</span> ${esc(l.text)}</div>`).join("");
+  if (atBottom) el.scrollTop = el.scrollHeight;
+}
+
+async function tick() {
+  if (over) return;
+  try {
+    const [room, log] = await Promise.all([api("/admin/api/rooms/" + encodeURIComponent(code)), api(`/admin/api/rooms/${encodeURIComponent(code)}/log?after=${lastId}`)]);
+    $("unreachable").hidden = true;
+    if (!room || !log) {
+      over = true;
+      $("ended").hidden = false;
+      $("status").innerHTML = '<span class="dot off" aria-hidden="true"></span>Over';
+      return;
+    }
+    renderRoom(room);
+    if (log.length) {
+      lastId = log[log.length - 1].id;
+      lines.push(...log);
+      if (lines.length > 500) lines.splice(0, lines.length - 500); // the server keeps 500 too
+      renderLog();
+    }
+  } catch (e) {
+    $("unreachable").hidden = false;
+  }
+}
+
+$("kinds").querySelectorAll("button").forEach((b) => (b.onclick = () => {
+  kind = b.dataset.kind;
+  $("kinds").querySelectorAll("button").forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
+  const was = paused; paused = false; renderLog(); paused = was;
+}));
+$("pause").onclick = () => {
+  paused = !paused;
+  $("pause").setAttribute("aria-pressed", String(paused));
+  $("pause").textContent = paused ? "Resume" : "Pause";
+  if (!paused) renderLog();
+};
+tick();
+setInterval(tick, 1000);
+</script>
+</body>
+</html>

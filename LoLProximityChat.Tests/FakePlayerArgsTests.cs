@@ -3,8 +3,8 @@ public class FakePlayerArgsTests
     [Fact]
     public void Parses_all_flags()
     {
-        var a = FakePlayerArgs.Parse(["--server", "http://localhost:5128", "--room", "TEST", "--name", "Bot", "--discord", "pote", "--champion", "Zed"]);
-        Assert.Equal(new FakePlayerArgs("http://localhost:5128", "TEST", "Bot", "pote", "Zed"), a);
+        var a = FakePlayerArgs.Parse(["--server", "http://localhost:5128", "--room", "TEST", "--name", "Bot", "--discord", "pote", "--champion", "Zed", "--team", "ORDER"]);
+        Assert.Equal(new FakePlayerArgs("http://localhost:5128", "TEST", "Bot", "pote", "Zed", "ORDER"), a);
     }
 
     [Fact]

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Rift Voice admin — sign in</title>
+<link rel="stylesheet" href="/admin/admin.css">
+<link rel="icon" href="/admin/favicon.ico">
+</head>
+<body>
+<form class="login" method="post" action="/admin/login">
+  <h1>RIFT VOICE ADMIN</h1>
+  <p id="error" class="banner" role="alert" hidden>Wrong username or password.</p>
+  <div class="field"><label for="username">Username</label><input id="username" name="username" type="text" autocomplete="username" required autofocus></div>
+  <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required></div>
+  <button class="btn" type="submit">Sign in</button>
+</form>
+<script>if (new URLSearchParams(location.search).has("error")) document.getElementById("error").hidden = false;</script>
+</body>
+</html>

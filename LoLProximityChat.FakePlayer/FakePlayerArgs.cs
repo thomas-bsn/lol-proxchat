@@ -1,7 +1,7 @@
-public record FakePlayerArgs(string ServerUrl, string Room, string Name, string Discord, string Champion = "Garen")
+public record FakePlayerArgs(string ServerUrl, string Room, string Name, string Discord, string Champion = "Garen", string Team = "CHAOS")
 {
     public const string Usage =
-        "Usage : FakePlayer [--server <url>] [--room <id>] [--name <pseudo LoL>] [--discord <username Discord>] [--champion <clé Data Dragon, ex. Zed>]";
+        "Usage : FakePlayer [--server <url>] [--room <id>] [--name <pseudo LoL>] [--discord <username Discord>] [--champion <clé Data Dragon, ex. Zed>] [--team ORDER|CHAOS]";
 
     public static FakePlayerArgs Parse(string[] args)
     {
@@ -17,6 +17,7 @@ public record FakePlayerArgs(string ServerUrl, string Room, string Name, string 
                 "--name"    => a with { Name = v },
                 "--discord" => a with { Discord = v },
                 "--champion" => a with { Champion = v },
+                "--team"     => a with { Team = v },
                 _ => throw new ArgumentException($"Option inconnue : {args[i]}")
             };
         }
