@@ -1,0 +1,38 @@
+# VoiceProof (#42)
+
+Throwaway console app: proves that SIPSorcery (WebRTC) + NAudio (mic, speakers) + Concentus (Opus) carry voice between two Windows PCs. Not shipped.
+
+## Build (on each Windows PC)
+
+```
+dotnet publish LoLProximityChat.VoiceProof -c Release -r win-x64 --self-contained -o voiceproof
+```
+
+Then run `voiceproof\VoiceProof.exe` from a terminal. Use headphones, or you hear the echo of the other side.
+
+## Test 1: two networks
+
+1. PC A (home connection): `VoiceProof offer`. It prints a long line: send it to B (Discord, mail…).
+2. PC B (phone 4G share): `VoiceProof answer`, paste A's line. It prints an answer: send it back to A.
+3. A pastes the answer. Both consoles show `connected`, you hear each other.
+4. Press `0`..`9` (0 to 90 %) and `f` (100 %) while the other talks: the volume must change with no click.
+5. Every 5 s: CPU, RAM, packets received and lost, buffer (latency added by playback).
+
+Latency by ear: one says "top" while clapping, on a call with a phone in parallel… or simpler: note if the conversation feels laggy.
+
+If it stays on `checking` then `failed`: the networks block peer to peer, which is what TURN (#44) fixes. Note it.
+
+## Test 2: 9 incoming streams
+
+`VoiceProof load 9` on one PC: 9 local WebRTC connections, each carrying your mic, decoded and mixed. You hear yourself (9 times, mixed). Note the CPU and RAM lines.
+
+## Results (to copy into #42)
+
+| | value |
+|---|---|
+| Networks (A / B) | |
+| Connected? | |
+| Quality (1-5), lag felt | |
+| Losses after 2 min | |
+| Volume change: click? | |
+| `load 9`: CPU / RAM | |
