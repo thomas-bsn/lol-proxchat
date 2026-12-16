@@ -18,6 +18,7 @@
             public required string Discord;
             public required DateTimeOffset Joined;
             public (float x, float y)? Position; // null tant que le client n'en a pas envoyé
+            public DateTimeOffset PositionAt;
             public bool Dead; // a dead player is heard only by the dead
             public string Champion = ""; // Data Dragon key, e.g. "Zed"
             public int Skin;
@@ -142,7 +143,8 @@
             lock (_lock)
             {
                 if (!_connections.TryGetValue(connectionId, out var key)) return null;
-                _rooms[key.gameId].Players[key.playerName].Position = (x, y);
+                var player = _rooms[key.gameId].Players[key.playerName];
+                (player.Position, player.PositionAt) = ((x, y), _time.GetUtcNow());
                 return key.gameId;
             }
         }
@@ -183,10 +185,11 @@
             lock (_lock)
             {
                 if (!_rooms.TryGetValue(gameId, out var room)) return new();
-                // un joueur sans position reçue n'est pas auditeur, et les autres l'entendent à 0
-                positioned   = room.Players.Where(p => p.Value.Position.HasValue)
+                // un joueur sans position reçue, ou dont la position est périmée, n'est pas auditeur, et les autres l'entendent à 0
+                var fresh    = _time.GetUtcNow() - StalePosition;
+                positioned   = room.Players.Where(p => p.Value.Position.HasValue && p.Value.PositionAt >= fresh)
                                    .ToDictionary(p => p.Key, p => (p.Value.ConnectionId, p.Value.Position!.Value, p.Value.Dead));
-                unpositioned = room.Players.Where(p => !p.Value.Position.HasValue).Select(p => p.Key).ToList();
+                unpositioned = room.Players.Keys.Where(k => !positioned.ContainsKey(k)).ToList();
                 audible      = room.Players.Where(p => p.Value.Discord != "").Select(p => p.Key).ToHashSet();
             }
 
@@ -269,6 +272,10 @@
 
         private static float Distance((float x, float y) a, (float x, float y) b) =>
             MathF.Sqrt(MathF.Pow(a.x - b.x, 2) + MathF.Pow(a.y - b.y, 2));
+
+        // Adapted from LoLProxChat, server/src/volumes.ts STALE_POSITION_MS (commit 3d6c76b): a tracker that lost its
+        // icon stops sending, and an old position would keep its player audible where they no longer are (#54).
+        public static readonly TimeSpan StalePosition = TimeSpan.FromSeconds(5);
 
         // Adapted from LoLProxChat, server/src/volumes.ts (commit 3d6c76b, 2026-10-17): 100 % up to a ranged trade in
         // lane, then a quadratic fade to silence at a champion's sight range, the same for allies and enemies.
