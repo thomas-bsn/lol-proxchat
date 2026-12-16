@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:chrome="using:Avalonia.Controls.Chrome"
         xmlns:vm="using:LoLProximityChat.App.ViewModels"
         xmlns:l="using:LoLProximityChat.App.Localization"
         xmlns:core="using:LoLProximityChat.Core.Services"
@@ -7,6 +8,7 @@
         x:DataType="vm:MainViewModel"
         Title="Rift Voice" Width="1000" Height="760" MinWidth="820" MinHeight="620"
         ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="40"
+        chrome:WindowDrawnDecorations.TitleBarDecorations="MinimizeButton,MaximizeButton,CloseButton"
         Icon="avares://RiftVoice/Assets/icon.ico">
 
     <Window.Resources>

@@ -1,11 +1,13 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:chrome="using:Avalonia.Controls.Chrome"
         xmlns:vm="using:LoLProximityChat.App.ViewModels"
         xmlns:l="using:LoLProximityChat.App.Localization"
         x:Class="LoLProximityChat.App.Views.DiagnosticsWindow"
         x:DataType="vm:MainViewModel"
         Title="{l:Tr DiagnosticsWindowTitle}" Width="560" Height="420"
         ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="40"
+        chrome:WindowDrawnDecorations.TitleBarDecorations="MinimizeButton,MaximizeButton,CloseButton"
         Icon="avares://RiftVoice/Assets/icon.ico">
     <!-- Refreshed every second by MainViewModel -->
     <Grid RowDefinitions="Auto,*">
