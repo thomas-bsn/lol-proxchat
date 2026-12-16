@@ -13,10 +13,32 @@ using SIPSorceryMedia.Abstractions;
 const int Rate = 48000, Frame = 960; // 20 ms of mono 48 kHz, the Opus frame WebRTC expects
 
 var mode = args.FirstOrDefault() ?? "";
-if (mode is not ("offer" or "answer" or "load"))
+if (mode is not ("offer" or "answer" or "load" or "echo"))
 {
-    Console.WriteLine("VoiceProof offer | answer | load [n=9]");
+    Console.WriteLine("VoiceProof offer | answer | echo | load [n=9]");
     return;
+}
+
+if (mode == "echo")
+{
+    // Answer side with no sound card (a Mac, a server): sends back every packet it gets, so the offer side
+    // hears itself after one round trip. Returns before any NAudio call, which only works on Windows.
+    var echo = new Peer(null, "remote", "stun:stun.l.google.com:19302");
+    echo.Pc.OnRtpPacketReceived += (_, media, pkt) =>
+    {
+        if (media != SDPMediaTypesEnum.audio) return;
+        echo.Received++;
+        echo.Pc.SendAudio(960, pkt.Payload);
+    };
+    echo.Pc.setRemoteDescription(Read("Paste the OFFER:", RTCSdpType.offer));
+    await echo.Pc.setLocalDescription(echo.Pc.createAnswer());
+    await Task.WhenAny(echo.Gathered.Task, Task.Delay(5000));
+    Print("ANSWER, paste it in the first console:", echo.Pc.localDescription);
+    while (true)
+    {
+        await Task.Delay(5000);
+        Console.WriteLine($"echoed {echo.Received} packets");
+    }
 }
 
 var mixer = new MixingSampleProvider(WaveFormat.CreateIeeeFloatWaveFormat(Rate, 1)) { ReadFully = true };

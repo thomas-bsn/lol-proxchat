@@ -2,8 +2,8 @@
     <!-- #42: throwaway proof that SIPSorcery + NAudio + Concentus carry voice between two machines -->
     <PropertyGroup>
         <OutputType>Exe</OutputType>
-        <TargetFramework>net8.0-windows</TargetFramework>
-        <EnableWindowsTargeting>true</EnableWindowsTargeting>
+        <!-- net8.0, not -windows: echo mode also runs on macOS / Linux; the NAudio parts only run on Windows -->
+        <TargetFramework>net8.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <AssemblyName>VoiceProof</AssemblyName>
