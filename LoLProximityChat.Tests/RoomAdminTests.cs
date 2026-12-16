@@ -90,9 +90,18 @@ public class RoomAdminTests
 
         var volumes = rooms.GetLog("ROOM", 0)!.Where(l => l.Kind == "VOLUME").Select(l => l.Text).ToList();
         Assert.Equal(4, volumes.Count); // 2 pairs × 2 seconds
-        Assert.Contains("B hears A: 1750 units → 25 %", volumes);
+        Assert.Contains("B hears A: 1750 units → 19 %", volumes);
         Assert.Contains("A hears B: 1750 units → 0 % (speaker dead)", volumes);
     }
+
+    [Theory]
+    [InlineData(0, 1f)]
+    [InlineData(600, 1f)]     // side by side, even with the tracker a little off
+    [InlineData(1400, 0.5f)]  // halfway through the fade
+    [InlineData(2200, 0f)]    // a little past the edge of the screen
+    [InlineData(3500, 0f)]
+    public void Volume_is_full_up_close_and_fades_out_at_2200_units(float distance, float expected) =>
+        Assert.Equal(expected, RoomService.CalculateVolume(distance), 3);
 
     [Fact]
     public void Log_keeps_the_last_500_lines()

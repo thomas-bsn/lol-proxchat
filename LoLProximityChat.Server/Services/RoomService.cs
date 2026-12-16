@@ -259,12 +259,16 @@
         private static float Distance((float x, float y) a, (float x, float y) b) =>
             MathF.Sqrt(MathF.Pow(a.x - b.x, 2) + MathF.Pow(a.y - b.y, 2));
 
-        private static float CalculateVolume(float distance)
+        // Full volume up close (the minimap tracker is off by a few hundred units, two champions side by side must
+        // still be at 100 %), then a smooth fade to silence a little past the edge of the screen.
+        public const float FullVolumeRange = 600f, MaxRange = 2200f;
+
+        public static float CalculateVolume(float distance)
         {
-            const float maxRange = 3500f;
-            if (distance >= maxRange) return 0f;
-            var volume = 1f - (distance / maxRange);
-            return MathF.Pow(volume, 2);
+            if (distance <= FullVolumeRange) return 1f;
+            if (distance >= MaxRange) return 0f;
+            var t = (distance - FullVolumeRange) / (MaxRange - FullVolumeRange);
+            return 1f - t * t * (3f - 2f * t); // smoothstep: no sudden drop right after the full-volume zone
         }
     }
 }
