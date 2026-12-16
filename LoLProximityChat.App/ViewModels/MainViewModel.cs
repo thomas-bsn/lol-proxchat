@@ -10,6 +10,9 @@ using LoLProximityChat.Core.Services;
 namespace LoLProximityChat.App.ViewModels
 {
     // Splash / Avatar are null until downloaded (or if unavailable): the card shows a team-tinted placeholder.
+    // Test mode: one avatar per player in the TEST room, us first
+    public record TestPlayerCard(string Name, Bitmap? Avatar, bool IsLocal, bool IsTalking);
+
     public record VoiceMemberCard(string Name, bool HasRiftVoice, Bitmap? Avatar);
 
     public record PlayerCard(string ChampionName, string SummonerName, bool IsDead, bool IsLocal, Bitmap? Splash, Bitmap? Avatar, bool IsTalking);
@@ -26,7 +29,7 @@ namespace LoLProximityChat.App.ViewModels
 
         // ── Screen ────────────────────────────────────────────────────────────
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(IsFirstLaunch), nameof(IsWaiting), nameof(IsInGame), nameof(IsTestMode), nameof(IsProblem))]
+        [NotifyPropertyChangedFor(nameof(IsFirstLaunch), nameof(IsWaiting), nameof(IsInGame), nameof(IsTestMode), nameof(IsProblem), nameof(ShowBackdrop))]
         private AppScreen _screen = AppScreen.Waiting;
 
         [ObservableProperty]
@@ -37,6 +40,7 @@ namespace LoLProximityChat.App.ViewModels
         public bool IsWaiting     => Screen == AppScreen.Waiting;
         public bool IsInGame      => Screen == AppScreen.InGame;
         public bool IsTestMode    => Screen == AppScreen.TestMode;
+        public bool ShowBackdrop  => IsWaiting || IsTestMode;
         public bool IsProblem     => Screen == AppScreen.Problem;
 
         [ObservableProperty] private bool _isSettingsOpen;
@@ -78,7 +82,20 @@ namespace LoLProximityChat.App.ViewModels
 
         // ── Test mode ─────────────────────────────────────────────────────────
         public string LocalPlayerName => Session.LocalPlayerName;
-        public ObservableCollection<string> TestFriends => Session.RoomPlayers;
+        [ObservableProperty] private IReadOnlyList<TestPlayerCard> _testPlayers = [];
+        public bool TestRoomEmpty => TestPlayers.Count <= 1;
+        partial void OnTestPlayersChanged(IReadOnlyList<TestPlayerCard> value) => OnPropertyChanged(nameof(TestRoomEmpty));
+
+        private void UpdateTestPlayers()
+        {
+            var me = Session.LocalPlayerName;
+            var players = Session.RoomPlayers.Prepend(me)
+                .Select(name => new TestPlayerCard(name,
+                    (name == me ? Session.DiscordUser : Session.FindVoiceUser(name)) is { } user ? Art([CardArt.AvatarUrl(user)]) : null,
+                    name == me, Session.IsTalking(name)))
+                .ToList();
+            if (!players.SequenceEqual(TestPlayers)) TestPlayers = players;
+        }
 
         // ── Problem ───────────────────────────────────────────────────────────
         public string ProblemTitle => Problem switch
@@ -114,7 +131,12 @@ namespace LoLProximityChat.App.ViewModels
         {
             Session = new GameSessionViewModel(_signalR);
             Session.DiscordLinkChanged += Refresh;
-            Session.TalkingChanged += () => { if (_lolInGame && _lastState is { } s) UpdateCards(s); };
+            Session.TalkingChanged += () =>
+            {
+                if (_lolInGame && _lastState is { } s) UpdateCards(s);
+                else if (IsTestMode) UpdateTestPlayers();
+            };
+            Session.RoomPlayers.CollectionChanged += (_, _) => { if (IsTestMode) UpdateTestPlayers(); };
 
             _poller.OnGameStarted  += () => Dispatcher.UIThread.Post(() => { _lolInGame = true; Refresh(); });
             _poller.OnGameEnded    += () => Dispatcher.UIThread.Post(() => OnGameEndedAsync().LogErrors("Game end"));
@@ -149,7 +171,8 @@ namespace LoLProximityChat.App.ViewModels
                 TestMode:          Session.IsTestMode));
             Screen  = screen;
             Problem = problem;
-            if (IsFirstLaunch || IsWaiting) // both screens show the splash art wall
+            if (IsTestMode) UpdateTestPlayers();
+            if (IsFirstLaunch || IsWaiting || IsTestMode) // these screens show the splash art wall
             {
                 var art = FirstLaunchChampions.Select(c => Art(CardArt.SplashUrls(c, 0))).ToArray();
                 if (!art.SequenceEqual(FirstLaunchArt)) FirstLaunchArt = art;

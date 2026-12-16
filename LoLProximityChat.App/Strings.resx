@@ -25,6 +25,9 @@
   <data name="TestModeTitle" xml:space="preserve"><value>Test mode</value></data>
   <data name="TestModeHint" xml:space="preserve"><value>Friends in test mode hear you as if you all stood in the middle of the map.</value></data>
   <data name="StopTest" xml:space="preserve"><value>Stop test</value></data>
+  <data name="InTestRoom" xml:space="preserve"><value>IN THE TEST ROOM</value></data>
+  <data name="You" xml:space="preserve"><value>You</value></data>
+  <data name="TestRoomEmpty" xml:space="preserve"><value>Nobody else yet: your friends click Try it without League too.</value></data>
   <data name="TryAgain" xml:space="preserve"><value>Try again</value></data>
   <data name="DiscordClosedTitle" xml:space="preserve"><value>Discord is closed</value></data>
   <data name="DiscordClosedCause" xml:space="preserve"><value>Rift Voice changes your friends' volumes through the Discord app, and it isn't running on this PC.</value></data>

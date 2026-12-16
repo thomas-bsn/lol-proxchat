@@ -53,20 +53,11 @@
             </Border>
         </DataTemplate>
 
-        <!-- A test-mode card: only a name -->
-        <DataTemplate x:Key="NameCardTemplate" x:DataType="x:String">
-            <Border Classes="surface" Margin="6" Padding="0" ClipToBounds="True">
-                <StackPanel>
-                    <Rectangle Height="110" Fill="{StaticResource AllyBrush}" Opacity="0.35"/>
-                    <TextBlock Classes="h2" Text="{Binding}" Margin="10,6,10,10" TextTrimming="CharacterEllipsis"/>
-                </StackPanel>
-            </Border>
-        </DataTemplate>
     </Window.Resources>
 
     <Grid RowDefinitions="Auto,*">
-        <!-- Waiting screen backdrop, under the top bar too: five splash arts fading into the background -->
-        <Panel Grid.RowSpan="2" IsVisible="{Binding IsWaiting}" Height="430" VerticalAlignment="Top">
+        <!-- Waiting and test mode backdrop, under the top bar too: five splash arts fading into the background -->
+        <Panel Grid.RowSpan="2" IsVisible="{Binding ShowBackdrop}" Height="430" VerticalAlignment="Top">
             <UniformGrid Columns="5" Rows="1" Opacity="0.45">
                 <Image Source="{Binding FirstLaunchArt[0]}" Stretch="UniformToFill" Margin="1,0"/>
                 <Image Source="{Binding FirstLaunchArt[1]}" Stretch="UniformToFill" Margin="1,0"/>
@@ -212,24 +203,56 @@
                 </ItemsControl>
             </Grid>
 
-            <!-- 4. Test mode -->
-            <Grid IsVisible="{Binding IsTestMode}" RowDefinitions="Auto,Auto,*" Margin="24">
-                <Grid ColumnDefinitions="*,Auto">
-                    <StackPanel>
-                        <TextBlock Classes="title" Text="{l:Tr TestModeTitle}"/>
-                        <TextBlock Classes="secondary" Text="{l:Tr TestModeHint}"/>
-                    </StackPanel>
-                    <Button Grid.Column="1" Classes="primary" Content="{l:Tr StopTest}" VerticalAlignment="Center"
-                            Command="{Binding StopTestCommand}" IsEnabled="{Binding !IsBusy}"/>
-                </Grid>
-                <ContentControl Grid.Row="1" Width="200" HorizontalAlignment="Left" Margin="0,20,0,0"
-                                Content="{Binding LocalPlayerName}" ContentTemplate="{StaticResource NameCardTemplate}"/>
-                <ItemsControl Grid.Row="2" ItemsSource="{Binding TestFriends}" ItemTemplate="{StaticResource NameCardTemplate}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate><UniformGrid Columns="5" VerticalAlignment="Top"/></ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                </ItemsControl>
-            </Grid>
+            <!-- 4. Test mode: the players of the TEST room as avatars, green ring while they talk -->
+            <StackPanel IsVisible="{Binding IsTestMode}" Margin="40,0,40,48" Spacing="28"
+                        VerticalAlignment="Bottom" HorizontalAlignment="Center">
+                <StackPanel Spacing="10">
+                    <TextBlock Classes="title" FontSize="52" Text="{l:Tr TestModeTitle}"
+                               HorizontalAlignment="Center" TextAlignment="Center"/>
+                    <TextBlock Text="{l:Tr TestModeHint}" Foreground="#C3C7D0" FontSize="16" MaxWidth="560"
+                               HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
+                </StackPanel>
+                <StackPanel Spacing="14">
+                    <TextBlock Classes="secondary" Text="{l:Tr InTestRoom}" FontSize="12" LetterSpacing="1"
+                               HorizontalAlignment="Center"/>
+                    <ItemsControl ItemsSource="{Binding TestPlayers}" HorizontalAlignment="Center" MaxWidth="920">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:TestPlayerCard">
+                                <StackPanel Width="104" Margin="8,0,8,12" Spacing="8">
+                                    <Border Width="72" Height="72" CornerRadius="36" BorderThickness="3" ClipToBounds="True"
+                                            Background="#2A2E38" BorderBrush="#2A2E38" Classes.talking="{Binding IsTalking}">
+                                        <Border.Styles>
+                                            <Style Selector="Border.talking"><Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/></Style>
+                                        </Border.Styles>
+                                        <Image Source="{Binding Avatar}" Stretch="UniformToFill"/>
+                                    </Border>
+                                    <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="Medium"
+                                               HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <Panel Height="16">
+                                        <TextBlock Text="{l:Tr Talking}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"
+                                                   HorizontalAlignment="Center" IsVisible="{Binding IsTalking}"/>
+                                        <TextBlock Text="{l:Tr You}" FontSize="11" Classes="secondary" HorizontalAlignment="Center">
+                                            <TextBlock.IsVisible>
+                                                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                    <Binding Path="IsLocal"/>
+                                                    <Binding Path="!IsTalking"/>
+                                                </MultiBinding>
+                                            </TextBlock.IsVisible>
+                                        </TextBlock>
+                                    </Panel>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Classes="secondary" Text="{l:Tr TestRoomEmpty}" FontSize="13" HorizontalAlignment="Center"
+                               TextAlignment="Center" TextWrapping="Wrap" MaxWidth="480" IsVisible="{Binding TestRoomEmpty}"/>
+                </StackPanel>
+                <Button Classes="primary" HorizontalAlignment="Center" Padding="28,13" FontSize="16"
+                        Content="{l:Tr StopTest}" Command="{Binding StopTestCommand}" IsEnabled="{Binding !IsBusy}"/>
+            </StackPanel>
 
             <!-- 5. Problem -->
             <StackPanel IsVisible="{Binding IsProblem}" Margin="24" Spacing="16" MaxWidth="600"

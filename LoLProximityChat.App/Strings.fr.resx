@@ -25,6 +25,9 @@
   <data name="TestModeTitle" xml:space="preserve"><value>Mode test</value></data>
   <data name="TestModeHint" xml:space="preserve"><value>Les amis en mode test t'entendent comme si vous étiez tous au milieu de la carte.</value></data>
   <data name="StopTest" xml:space="preserve"><value>Arrêter le test</value></data>
+  <data name="InTestRoom" xml:space="preserve"><value>DANS LA ROOM DE TEST</value></data>
+  <data name="You" xml:space="preserve"><value>Toi</value></data>
+  <data name="TestRoomEmpty" xml:space="preserve"><value>Personne d’autre pour l’instant : tes amis cliquent aussi sur Essayer sans League.</value></data>
   <data name="TryAgain" xml:space="preserve"><value>Réessayer</value></data>
   <data name="DiscordClosedTitle" xml:space="preserve"><value>Discord est fermé</value></data>
   <data name="DiscordClosedCause" xml:space="preserve"><value>Rift Voice règle le volume de tes amis via l'app Discord, et elle n'est pas lancée sur ce PC.</value></data>
