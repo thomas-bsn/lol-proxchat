@@ -133,7 +133,7 @@ namespace LoLProximityChat.Core.Services
         }
 
         // WebRTC signaling to a player of this room; kind: "offer" | "answer" | "candidate".
-        // false: not connected, refused (other room, unknown kind, payload over 16 KB), or a server from before #43
+        // false: not connected when called, refused (other room, unknown kind, payload over 16 KB), or a server from before #43
         public async Task<bool> SendSignalAsync(string toPlayer, string kind, string payload)
         {
             if (_connection is null || _connection.State != HubConnectionState.Connected) return false;

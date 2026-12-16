@@ -144,4 +144,37 @@ public class SignalingTests : IAsyncLifetime
         Assert.Equal(("Alice#EUW", "offer", "sdp"), await First(newBobGot));
         Assert.Empty(await Settled(oldBobGot));
     }
+
+    [Fact]
+    public async Task A_player_cannot_signal_itself()
+    {
+        var (alice, aliceGot) = await Join("ROOM", "Alice#EUW");
+
+        Assert.False(await alice.SendSignalAsync("Alice#EUW", "offer", "sdp"));
+        Assert.Empty(await Settled(aliceGot));
+    }
+
+    [Fact]
+    public async Task A_reconnecting_player_is_not_listed_among_the_existing_players()
+    {
+        await Join("ROOM", "Alice#EUW");
+        await Join("ROOM", "Bob#EUW");
+        var rejoin = new SignalRClient(_app.Urls.First());
+        _clients.Add(rejoin);
+        var existing = new TaskCompletionSource<List<string>>();
+        rejoin.OnExistingPlayers += names => existing.TrySetResult(names);
+        await rejoin.ConnectAsync();
+        await rejoin.JoinGameAsync("ROOM", "Bob#EUW", ""); // the app rejoined before the old connection dropped
+
+        Assert.Equal(new[] { "Alice#EUW" }, await existing.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
+    public async Task A_client_that_is_not_connected_cannot_signal()
+    {
+        var offline = new SignalRClient(_app.Urls.First());
+        _clients.Add(offline);
+
+        Assert.False(await offline.SendSignalAsync("Bob#EUW", "offer", "sdp"));
+    }
 }

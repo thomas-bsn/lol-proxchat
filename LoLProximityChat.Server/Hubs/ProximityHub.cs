@@ -1,4 +1,5 @@
-﻿using LoLProximityChat.Server.Services;
+﻿using System.Collections.Frozen;
+using LoLProximityChat.Server.Services;
 using Microsoft.AspNetCore.SignalR;
 
 namespace LoLProximityChat.Server.Hubs
@@ -43,7 +44,8 @@ namespace LoLProximityChat.Server.Hubs
 
             await LeaveGame(); // rejoindre une autre room quitte la précédente
 
-            var existing = _rooms.GetPlayerNames(gameId);
+            // a reconnecting player is still listed under its old connection: not one of the others
+            var existing = _rooms.GetPlayerNames(gameId).Where(name => name != playerName).ToList();
 
             _presence.Set(Context.ConnectionId, discordUsername ?? "");
             await Groups.AddToGroupAsync(Context.ConnectionId, gameId);
@@ -90,7 +92,7 @@ namespace LoLProximityChat.Server.Hubs
         }
 
         // WebRTC signaling (#43): kinds a client may relay, and the payload cap (SDP and candidates are untrusted input)
-        public static readonly HashSet<string> SignalKinds = new() { "offer", "answer", "candidate" };
+        private static readonly FrozenSet<string> SignalKinds = new[] { "offer", "answer", "candidate" }.ToFrozenSet();
         public const int MaxSignalPayload = 16 * 1024;
 
         // Relays an offer, answer or ICE candidate to a player of the caller's room. false: refused, nothing sent

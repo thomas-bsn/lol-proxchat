@@ -120,7 +120,7 @@
         {
             lock (_lock)
             {
-                if (!_connections.TryGetValue(connectionId, out var key)) return null;
+                if (!_connections.TryGetValue(connectionId, out var key) || key.playerName == toPlayer) return null;
                 if (!_rooms[key.gameId].Players.TryGetValue(toPlayer, out var peer)) return null;
                 return (key.playerName, peer.ConnectionId);
             }
