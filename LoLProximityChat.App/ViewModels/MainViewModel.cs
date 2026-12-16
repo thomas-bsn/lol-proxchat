@@ -378,7 +378,7 @@ namespace LoLProximityChat.App.ViewModels
         }
 
         private Bitmap? Splash(PlayerInfo p)
-            {
+        {
             var art = Art(CardArt.SplashUrls(p.RawChampionName, ArtSkin(p)));
             return art != null && p.IsDead ? Grey(art) : art;
         }
