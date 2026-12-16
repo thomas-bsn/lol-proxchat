@@ -17,8 +17,9 @@
                     <Style Selector="Border.dead"><Setter Property="Opacity" Value="0.4"/></Style>
                     <Style Selector="Border.local"><Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/></Style>
                 </Border.Styles>
-                <StackPanel>
-                    <Panel Height="150">
+                <!-- The splash art fills the card down to the name row: no empty band, the fade only under the champion name -->
+                <Grid RowDefinitions="*,Auto">
+                    <Panel MinHeight="150">
                         <Rectangle Fill="{DynamicResource TeamBrush}" Opacity="0.35"/>
                         <!-- Loading art is portrait: full width, cropped from the top so faces stay in view -->
                         <StackPanel ClipToBounds="True">
@@ -26,7 +27,7 @@
                         </StackPanel>
                         <Rectangle>
                             <Rectangle.Fill>
-                                <LinearGradientBrush StartPoint="0%,40%" EndPoint="0%,100%">
+                                <LinearGradientBrush StartPoint="0%,72%" EndPoint="0%,100%">
                                     <GradientStop Offset="0" Color="#000F1116"/>
                                     <GradientStop Offset="1" Color="#FF1C1F27"/>
                                 </LinearGradientBrush>
@@ -40,7 +41,7 @@
                             <TextBlock Text="{l:Tr Talking}" FontSize="11" FontWeight="SemiBold" Foreground="#0F1116"/>
                         </Border>
                     </Panel>
-                    <Grid ColumnDefinitions="Auto,*" Margin="10,0,10,10">
+                    <Grid Grid.Row="1" ColumnDefinitions="Auto,*" Margin="10,0,10,10">
                         <Border Width="20" Height="20" CornerRadius="10" ClipToBounds="True" Margin="0,0,6,0"
                                 IsVisible="{Binding Avatar, Converter={x:Static ObjectConverters.IsNotNull}}">
                             <Image Source="{Binding Avatar}" Stretch="UniformToFill"/>
@@ -48,7 +49,7 @@
                         <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding SummonerName}" FontSize="12"
                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                     </Grid>
-                </StackPanel>
+                </Grid>
             </Border>
         </DataTemplate>
 
