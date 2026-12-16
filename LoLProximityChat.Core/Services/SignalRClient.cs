@@ -19,6 +19,7 @@ namespace LoLProximityChat.Core.Services
         public event Action?                                 OnReconnected;
         public event Action<List<string>>?                   OnExistingPlayers;
         public event Action<Dictionary<string, string>>?     OnDiscordMapping;
+        public event Action<string, string, string>?         OnSignalReceived; // from (Riot ID), kind, payload
 
         public SignalRClient(string serverUrl)
         {
@@ -46,6 +47,8 @@ namespace LoLProximityChat.Core.Services
                 names => OnExistingPlayers?.Invoke(names));
             _connection.On<Dictionary<string, string>>("DiscordMapping",
                 mapping => OnDiscordMapping?.Invoke(mapping));
+            _connection.On<string, string, string>("SignalReceived",
+                (from, kind, payload) => OnSignalReceived?.Invoke(from, kind, payload));
             var connection = _connection;
             _connection.On("UpdateRequired", () =>
             {
@@ -127,6 +130,15 @@ namespace LoLProximityChat.Core.Services
             if (_connection is null || _connection.State != HubConnectionState.Connected) return null;
             try { return await _connection.InvokeAsync<List<string>>("WhoHasRiftVoice", discordUsernames.ToList()); }
             catch (Microsoft.AspNetCore.SignalR.HubException) { return null; } // a server from before this method
+        }
+
+        // WebRTC signaling to a player of this room; kind: "offer" | "answer" | "candidate".
+        // false: not connected, refused (other room, unknown kind, payload over 16 KB), or a server from before #43
+        public async Task<bool> SendSignalAsync(string toPlayer, string kind, string payload)
+        {
+            if (_connection is null || _connection.State != HubConnectionState.Connected) return false;
+            try { return await _connection.InvokeAsync<bool>("SendSignal", toPlayer, kind, payload); }
+            catch (Microsoft.AspNetCore.SignalR.HubException) { return false; }
         }
 
         public async Task LeaveGameAsync()

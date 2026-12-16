@@ -89,6 +89,20 @@ namespace LoLProximityChat.Server.Hubs
             return Task.CompletedTask;
         }
 
+        // WebRTC signaling (#43): kinds a client may relay, and the payload cap (SDP and candidates are untrusted input)
+        public static readonly HashSet<string> SignalKinds = new() { "offer", "answer", "candidate" };
+        public const int MaxSignalPayload = 16 * 1024;
+
+        // Relays an offer, answer or ICE candidate to a player of the caller's room. false: refused, nothing sent
+        public async Task<bool> SendSignal(string toPlayer, string kind, string payload)
+        {
+            if (toPlayer is null || kind is null || payload is null) return false;
+            if (!SignalKinds.Contains(kind) || payload.Length > MaxSignalPayload) return false;
+            if (_rooms.FindPeer(Context.ConnectionId, toPlayer) is not (string from, string toConnectionId)) return false;
+            await Clients.Client(toConnectionId).SendAsync("SignalReceived", from, kind, payload);
+            return true;
+        }
+
         private async Task SendVolumesAsync(string gameId)
         {
             var volumeMap = _rooms.ComputeVolumes(gameId);

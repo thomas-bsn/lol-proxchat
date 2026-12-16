@@ -115,6 +115,17 @@
             }
         }
 
+        // Signaling: the caller's Riot ID and the connection of toPlayer, only when both are in the same room
+        public (string from, string toConnectionId)? FindPeer(string connectionId, string toPlayer)
+        {
+            lock (_lock)
+            {
+                if (!_connections.TryGetValue(connectionId, out var key)) return null;
+                if (!_rooms[key.gameId].Players.TryGetValue(toPlayer, out var peer)) return null;
+                return (key.playerName, peer.ConnectionId);
+            }
+        }
+
         // retourne le mapping LoL → Discord pour tous les joueurs de la room
         public Dictionary<string, string> GetDiscordMapping(string gameId)
         {
