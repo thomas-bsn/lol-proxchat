@@ -27,6 +27,9 @@ namespace LoLProximityChat.Core.Services
         // null = no custom lobby (client closed, not in a lobby, queue lobby, names not resolved yet)
         public event Action<LobbyState?>? OnLobbyChanged;
 
+        // Why the last poll found a room or not, for Diagnostics (technical, not translated)
+        public string Status { get; private set; } = "—";
+
         public void Start()
         {
             _cts = new CancellationTokenSource();
@@ -41,7 +44,7 @@ namespace LoLProximityChat.Core.Services
             {
                 LobbyState? lobby = null;
                 try { lobby = await FetchLobbyAsync(); }
-                catch { /* client closed or restarting */ }
+                catch (Exception ex) { Status = $"LCU error: {ex.GetBaseException().Message}"; } // client closed or restarting
                 OnLobbyChanged?.Invoke(lobby);
 
                 await Task.Delay(PollIntervalMs, ct).ConfigureAwait(false);
@@ -50,8 +53,9 @@ namespace LoLProximityChat.Core.Services
 
         private async Task<LobbyState?> FetchLobbyAsync()
         {
-            if (ReadLockfile() is not { } lockText || LcuLobby.ParseLockfile(lockText) is not var (port, password))
-                return null;
+            var lockfile = LockfilePath();
+            if (!File.Exists(lockfile)) { Status = $"League client not found (no {lockfile})"; return null; }
+            if (LcuLobby.ParseLockfile(ReadShared(lockfile)) is not var (port, password)) { Status = "unreadable lockfile"; return null; }
 
             var baseUrl = $"https://127.0.0.1:{port}";
             var auth = new AuthenticationHeaderValue("Basic",
@@ -65,8 +69,8 @@ namespace LoLProximityChat.Core.Services
                 return res.IsSuccessStatusCode ? await res.Content.ReadAsStringAsync() : null; // 404 = no lobby
             }
 
-            if (await Get("/lol-lobby/v2/lobby") is not { } lobbyJson || LcuLobby.ParseMembers(lobbyJson) is not { } members)
-                return null;
+            if (await Get("/lol-lobby/v2/lobby") is not { } lobbyJson) { Status = "no lobby"; return null; }
+            if (LcuLobby.ParseMembers(lobbyJson) is not { } members) { Status = "not a custom lobby"; return null; }
 
             var names = new List<string>();
             foreach (var m in members)
@@ -78,16 +82,18 @@ namespace LoLProximityChat.Core.Services
                     name = await Get($"/lol-summoner/v2/summoners/puuid/{m.Puuid}") is { } s ? LcuLobby.RiotIdOf(s) : "";
                     if (name != "") _riotIdByPuuid[m.Puuid] = name;
                 }
-                if (string.IsNullOrEmpty(name)) return null; // an unknown name would give a different room than in game
+                if (string.IsNullOrEmpty(name)) { Status = $"no Riot ID for lobby member {m.Puuid}"; return null; } // an unknown name would give a different room than in game
                 names.Add(name);
             }
 
             var local = await Get("/lol-summoner/v1/current-summoner") is { } me ? LcuLobby.RiotIdOf(me) : "";
-            return local == "" ? null : new LobbyState(local, names);
+            if (local == "") { Status = "no Riot ID for the current summoner"; return null; }
+            Status = $"custom, {names.Count} player(s): {string.Join(", ", names)}";
+            return new LobbyState(local, names);
         }
 
-        // The lockfile sits next to LeagueClient.exe; the client keeps it open, hence FileShare.ReadWrite.
-        private static string? ReadLockfile()
+        // The lockfile sits next to LeagueClient.exe
+        private static string LockfilePath()
         {
             var path = DefaultLockfile;
             foreach (var p in Process.GetProcessesByName("LeagueClient"))
@@ -96,8 +102,12 @@ namespace LoLProximityChat.Core.Services
                 catch { /* access denied: keep the default install path */ }
                 finally { p.Dispose(); }
             }
-            if (!File.Exists(path)) return null;
+            return path;
+        }
 
+        // The client keeps the lockfile open, hence FileShare.ReadWrite
+        private static string ReadShared(string path)
+        {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             using var reader = new StreamReader(stream);
             return reader.ReadToEnd();

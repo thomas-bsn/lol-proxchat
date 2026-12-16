@@ -89,6 +89,7 @@
   <data name="DiagVoice" xml:space="preserve"><value>Vocal : {0}</value></data>
   <data name="DiagNoMembers" xml:space="preserve"><value>personne</value></data>
   <data name="DiagProximity" xml:space="preserve"><value>Proximité : {0}</value></data>
+  <data name="DiagLobby" xml:space="preserve"><value>Lobby : {0}</value></data>
   <data name="On" xml:space="preserve"><value>activée</value></data>
   <data name="Off" xml:space="preserve"><value>désactivée</value></data>
   <data name="ConnectedLower" xml:space="preserve"><value>connecté</value></data>

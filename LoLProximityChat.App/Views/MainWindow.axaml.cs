@@ -24,7 +24,7 @@ namespace LoLProximityChat.App.Views
                 _diagnostics = new DiagnosticsWindow { DataContext = _vm };
                 _diagnostics.Closed += (_, _) => _diagnostics = null;
             }
-            _diagnostics.Show();
+            _diagnostics.Show(this); // owned: stays in front of the main window and comes back with it
             _diagnostics.Activate();
         }
 

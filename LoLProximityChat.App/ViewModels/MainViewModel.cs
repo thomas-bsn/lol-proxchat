@@ -210,7 +210,7 @@ namespace LoLProximityChat.App.ViewModels
             if (IsLinking) UpdateLinkProgress();
 
             RoomText = Session.CurrentGameId == "" ? "" : Loc.T("Room", Session.CurrentGameId);
-            DiagnosticText = Session.DiagnosticText;
+            DiagnosticText = Session.DiagnosticText + "\n" + Loc.T("DiagLobby", _lobbyPoller.Status);
         }
 
         // ── Commands ──────────────────────────────────────────────────────────
