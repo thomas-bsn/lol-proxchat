@@ -36,6 +36,7 @@
     <Compile Include="..\LoLProximityChat.Core\Services\AppLanguage.cs" Link="Linked\AppLanguage.cs" />
     <Compile Include="..\LoLProximityChat.Core\Services\CardArt.cs" Link="Linked\CardArt.cs" />
     <Compile Include="..\LoLProximityChat.Core\Services\MinimapLayout.cs" Link="Linked\MinimapLayout.cs" />
+    <Compile Include="..\LoLProximityChat.Core\Services\VoicePeers.cs" Link="Linked\VoicePeers.cs" />
     <Compile Include="..\LoLProximityChat.Core\Audio\DiscordRpcService.cs" Link="Linked\DiscordRpcService.cs" />
     <Compile Include="..\LoLProximityChat.FakePlayer\FakePlayerArgs.cs" Link="Linked\FakePlayerArgs.cs" />
   </ItemGroup>
