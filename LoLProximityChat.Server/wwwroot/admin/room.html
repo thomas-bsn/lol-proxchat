@@ -31,10 +31,12 @@
       <button type="button" class="btn" data-kind="DEAD" aria-pressed="false">Deaths</button>
       <button type="button" class="btn" data-kind="JOIN" aria-pressed="false">Joins</button>
     </div>
-    <label class="row" style="gap:8px;font-size:14px;color:var(--text);cursor:pointer"><input type="checkbox" id="follow" checked style="width:18px;height:18px;accent-color:var(--green)">Auto-scroll</label>
     <button type="button" class="btn" id="pause" aria-pressed="false">Pause</button>
   </div>
   <div class="log" id="log" role="log" aria-live="off"></div>
+  <div class="row">
+    <label class="row" style="gap:8px;font-size:14px;color:var(--text);cursor:pointer"><input type="checkbox" id="follow" checked style="width:18px;height:18px;accent-color:var(--green)">Auto-scroll to the last line</label>
+  </div>
   <p class="muted" style="margin:0">Volume lines are sampled: at most one per pair of players and per second. Distances reveal who is near whom: admin only, never sent to players.</p>
 </section>
 </main>
