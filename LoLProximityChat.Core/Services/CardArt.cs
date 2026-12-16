@@ -1,9 +1,8 @@
 using System.Text.Json;
-using LoLProximityChat.Core.Audio;
 
 namespace LoLProximityChat.Core.Services
 {
-    // Player card images: skin loading art from Data Dragon, Discord avatar, both cached on disk.
+    // Player card images: skin loading art from Data Dragon, summoner icon, both cached on disk.
     public static class CardArt
     {
         private const string LoadingArt = "https://ddragon.leagueoflegends.com/cdn/img/champion/loading/";
@@ -54,9 +53,11 @@ namespace LoLProximityChat.Core.Services
             }
         }
 
-        public static string AvatarUrl(DiscordUser user) => user.Avatar != null
-            ? $"https://cdn.discordapp.com/avatars/{user.Id}/{user.Avatar}.png"
-            : $"https://cdn.discordapp.com/embed/avatars/{(ulong.TryParse(user.Id, out var id) ? (id >> 22) % 6 : 0)}.png";
+        // The LCU's summonerIconId. Data Dragon only serves icons under a version (cdn/<version>/img/profileicon):
+        // Community Dragon's "latest" needs none, so the cache key stays the same across patches.
+        public static IReadOnlyList<string> SummonerIconUrls(int? iconId) => iconId is { } id
+            ? [$"https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/profile-icons/{id}.jpg"]
+            : [];
 
         // Local path of the first url that is cached or downloads, null if none does.
         public static async Task<string?> FetchAsync(IReadOnlyList<string> urls, string cacheDir, HttpClient http)

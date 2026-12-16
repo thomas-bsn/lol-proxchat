@@ -8,7 +8,7 @@ public class RoomServiceTests
     public void AddPlayer_lists_player_in_room()
     {
         var rooms = new RoomService();
-        rooms.AddPlayer("conn1", "Alice", "ROOM", "alice_dc");
+        rooms.AddPlayer("conn1", "Alice", "ROOM");
         Assert.Equal(["Alice"], rooms.GetPlayerNames("ROOM"));
     }
 
@@ -16,8 +16,8 @@ public class RoomServiceTests
     public void ComputeVolumes_sends_nothing_right_after_join()
     {
         var rooms = new RoomService();
-        rooms.AddPlayer("conn1", "Alice", "ROOM", "alice_dc");
-        rooms.AddPlayer("conn2", "Bob", "ROOM", "bob_dc");
+        rooms.AddPlayer("conn1", "Alice", "ROOM");
+        rooms.AddPlayer("conn2", "Bob", "ROOM");
         Assert.Empty(rooms.ComputeVolumes("ROOM"));
     }
 
@@ -25,22 +25,22 @@ public class RoomServiceTests
     public void ComputeVolumes_mutes_player_without_position_for_listeners()
     {
         var rooms = new RoomService();
-        rooms.AddPlayer("conn1", "Alice", "ROOM", "alice_dc");
-        rooms.AddPlayer("conn2", "Bob", "ROOM", "bob_dc");
+        rooms.AddPlayer("conn1", "Alice", "ROOM");
+        rooms.AddPlayer("conn2", "Bob", "ROOM");
         rooms.UpdatePosition("conn1", 1000, 1000);
 
         var result = rooms.ComputeVolumes("ROOM");
 
         Assert.False(result.ContainsKey("Bob")); // pas encore auditeur
-        Assert.Equal(0f, result["Alice"].volumes["Bob"]); // sinon Discord le laisse à 100 %
+        Assert.Equal(0f, result["Alice"].volumes["Bob"]); // absent, it would stay where it was
     }
 
     [Fact]
     public void ComputeVolumes_includes_players_once_both_positioned()
     {
         var rooms = new RoomService();
-        rooms.AddPlayer("conn1", "Alice", "ROOM", "alice_dc");
-        rooms.AddPlayer("conn2", "Bob", "ROOM", "bob_dc");
+        rooms.AddPlayer("conn1", "Alice", "ROOM");
+        rooms.AddPlayer("conn2", "Bob", "ROOM");
         rooms.UpdatePosition("conn1", 1000, 1000);
         rooms.UpdatePosition("conn2", 1000, 1000);
 
@@ -51,12 +51,12 @@ public class RoomServiceTests
     }
 
     [Fact]
-    public void ComputeVolumes_gives_volumes_for_players_without_discord()
+    public void ComputeVolumes_gives_volumes_to_every_positioned_player()
     {
         var rooms = new RoomService();
-        rooms.AddPlayer("conn1", "Alice", "ROOM", "alice_dc");
-        rooms.AddPlayer("conn2", "Bob", "ROOM", "");     // voice is Rift Voice's own now (#45): no Discord needed
-        rooms.AddPlayer("conn3", "Lurker", "ROOM", "");  // not positioned yet: silent
+        rooms.AddPlayer("conn1", "Alice", "ROOM");
+        rooms.AddPlayer("conn2", "Bob", "ROOM");
+        rooms.AddPlayer("conn3", "Lurker", "ROOM");  // not positioned yet: silent
         rooms.UpdatePosition("conn1", 1000, 1000);
         rooms.UpdatePosition("conn2", 1000, 1000);
 
@@ -71,17 +71,16 @@ public class RoomServiceTests
     public void Same_names_in_two_rooms_stay_isolated()
     {
         var rooms = new RoomService();
-        rooms.AddPlayer("a1", "Alice", "R1", "alice1");
-        rooms.AddPlayer("b1", "Bob", "R1", "bob1");
-        rooms.AddPlayer("a2", "Alice", "R2", "alice2");
-        rooms.AddPlayer("b2", "Bob", "R2", "bob2");
+        rooms.AddPlayer("a1", "Alice", "R1");
+        rooms.AddPlayer("b1", "Bob", "R1");
+        rooms.AddPlayer("a2", "Alice", "R2");
+        rooms.AddPlayer("b2", "Bob", "R2");
         foreach (var c in new[] { "a1", "b1" }) rooms.UpdatePosition(c, 0, 0);
         foreach (var c in new[] { "a2", "b2" }) rooms.UpdatePosition(c, 0, 5000);
 
         Assert.Equal("a1", rooms.ComputeVolumes("R1")["Alice"].connectionId);
         Assert.Equal(1f, rooms.ComputeVolumes("R1")["Alice"].volumes["Bob"]);
         Assert.Equal("a2", rooms.ComputeVolumes("R2")["Alice"].connectionId);
-        Assert.Equal(new Dictionary<string, string> { ["Alice"] = "alice2", ["Bob"] = "bob2" }, rooms.GetDiscordMapping("R2"));
 
         rooms.RemovePlayer("a1");
         Assert.Equal(["Bob"], rooms.GetPlayerNames("R1"));
@@ -92,8 +91,8 @@ public class RoomServiceTests
     public void Rejoining_with_same_name_takes_over_and_old_connection_cannot_remove_it()
     {
         var rooms = new RoomService();
-        rooms.AddPlayer("old", "Alice", "ROOM", "alice_dc");
-        rooms.AddPlayer("new", "Alice", "ROOM", "alice_dc"); // reconnexion avant le OnDisconnected de l'ancienne
+        rooms.AddPlayer("old", "Alice", "ROOM");
+        rooms.AddPlayer("new", "Alice", "ROOM"); // reconnexion avant le OnDisconnected de l'ancienne
 
         rooms.UpdatePosition("old", 0, 0); // ignoré : l'ancienne connexion ne possède plus Alice
         Assert.Null(rooms.RemovePlayer("old"));
@@ -103,8 +102,8 @@ public class RoomServiceTests
     private static RoomService TwoPlayersSideBySide()
     {
         var rooms = new RoomService();
-        rooms.AddPlayer("a", "Alice", "ROOM", "alice_dc");
-        rooms.AddPlayer("b", "Bob", "ROOM", "bob_dc");
+        rooms.AddPlayer("a", "Alice", "ROOM");
+        rooms.AddPlayer("b", "Bob", "ROOM");
         rooms.UpdatePosition("a", 1000, 1000);
         rooms.UpdatePosition("b", 1000, 1000);
         return rooms;

@@ -85,13 +85,9 @@
             <!-- Waiting screen status: one dot each, the details on hover -->
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" Margin="0,0,6,0" VerticalAlignment="Center"
                         IsVisible="{Binding IsWaiting}">
-                <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent" ToolTip.Tip="{Binding DiscordStatusText}">
-                    <Ellipse Classes="dot" Classes.ok="{Binding DiscordOk}" VerticalAlignment="Center"/>
-                    <TextBlock Text="Discord" FontSize="13" Foreground="#D5D8DE"/>
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent" ToolTip.Tip="{Binding VoiceStatusText}">
-                    <Ellipse Classes="dot" Classes.ok="{Binding VoiceOk}" VerticalAlignment="Center"/>
-                    <TextBlock Text="{l:Tr Voice}" FontSize="13" Foreground="#D5D8DE"/>
+                <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent" ToolTip.Tip="{Binding MicStatusText}">
+                    <Ellipse Classes="dot" Classes.ok="{Binding MicOk}" VerticalAlignment="Center"/>
+                    <TextBlock Text="{l:Tr Mic}" FontSize="13" Foreground="#D5D8DE"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent" ToolTip.Tip="{Binding ServerStatusText}">
                     <Ellipse Classes="dot" Classes.ok="{Binding ServerOk}" VerticalAlignment="Center"/>
@@ -132,12 +128,26 @@
                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="24" MaxWidth="560">
                     <TextBlock Classes="title" FontSize="44" TextAlignment="Center" TextWrapping="Wrap"
                                Text="{l:Tr FirstLaunchTitle}"/>
-                    <Button Classes="primary" HorizontalAlignment="Center" Padding="28,12" FontSize="16"
-                            Content="{l:Tr LinkDiscord}" Command="{Binding LinkDiscordCommand}"/>
+                    <!-- Mic and mode, saved in config.json by "Let's go" -->
+                    <Border Classes="surface" Padding="24" Width="440">
+                        <StackPanel Spacing="16">
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="{l:Tr Mic}" FontWeight="SemiBold"/>
+                                <ComboBox ItemsSource="{Binding Mics}" SelectedItem="{Binding SelectedMic}" HorizontalAlignment="Stretch"/>
+                            </StackPanel>
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="{l:Tr VoiceModeLabel}" FontWeight="SemiBold"/>
+                                <RadioButton GroupName="VoiceMode" Content="{l:Tr PushToTalkV}" IsChecked="{Binding IsPushToTalk}"/>
+                                <RadioButton GroupName="VoiceMode" Content="{l:Tr VoiceActivity}" IsChecked="{Binding !IsPushToTalk}"/>
+                            </StackPanel>
+                            <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                    Padding="28,12" FontSize="16" Content="{l:Tr LetsGo}" Command="{Binding StartCommand}"/>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </Panel>
 
-            <!-- 2. Waiting for a custom game (design B): title, voice channel avatars and the test button, low over the splash art -->
+            <!-- 2. Waiting for a custom game (design B): title, the lobby's players and the test button, low over the splash art -->
             <StackPanel IsVisible="{Binding IsWaiting}" Margin="40,0,40,48" Spacing="28"
                         VerticalAlignment="Bottom" HorizontalAlignment="Center">
                 <StackPanel Spacing="10">
@@ -146,16 +156,16 @@
                     <TextBlock Text="{l:Tr WaitingHint}" Foreground="#C3C7D0" FontSize="16"
                                HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"/>
                 </StackPanel>
-                <!-- Voice channel members: those in our custom lobby room have the app (green ring) -->
-                <StackPanel Spacing="14">
-                    <TextBlock Classes="secondary" Text="{Binding VoiceHeader}" FontSize="12" LetterSpacing="1"
+                <!-- Custom lobby players (LCU): those with Rift Voice open have a green ring -->
+                <StackPanel Spacing="14" IsVisible="{Binding HasLobby}">
+                    <TextBlock Classes="secondary" Text="{Binding LobbyHeader}" FontSize="12" LetterSpacing="1"
                                HorizontalAlignment="Center"/>
-                    <ItemsControl ItemsSource="{Binding VoiceMembers}" HorizontalAlignment="Center" MaxWidth="920">
+                    <ItemsControl ItemsSource="{Binding LobbyPlayers}" HorizontalAlignment="Center" MaxWidth="920">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:VoiceMemberCard">
+                            <DataTemplate x:DataType="vm:LobbyPlayerCard">
                                 <StackPanel Width="92" Margin="7,0,7,12" Spacing="8">
                                     <!-- Who has Rift Voice open: asked to the server (presence) every 3 s -->
                                     <Border Width="60" Height="60" CornerRadius="30" BorderThickness="3" ClipToBounds="True"
@@ -288,21 +298,6 @@
                         </ComboBox>
                     </Grid>
 
-                    <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto">
-                        <TextBlock Text="Discord" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                        <Grid Grid.Column="1" ColumnDefinitions="*,Auto">
-                            <TextBlock Classes="secondary" Text="{Binding DiscordAccountText}" VerticalAlignment="Center"
-                                       TextTrimming="CharacterEllipsis"/>
-                            <Button Grid.Column="1" Content="{l:Tr Unlink}" Margin="8,0,0,0" Command="{Binding UnlinkDiscordCommand}"
-                                    IsVisible="{Binding IsDiscordLinked}"/>
-                        </Grid>
-                    </Grid>
-
-                    <Grid ColumnDefinitions="140,*" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel">
-                        <TextBlock Text="{l:Tr Volumes}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                        <CheckBox Grid.Column="1" Content="{l:Tr RestoreVolumes}" IsChecked="{Binding RestoreVolumes}"/>
-                    </Grid>
-
                     <Grid ColumnDefinitions="140,*,Auto" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel">
                         <TextBlock Text="{l:Tr Minimap}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                         <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding MinimapStatus}" VerticalAlignment="Center"
@@ -324,33 +319,6 @@
                         <TextBlock Grid.Column="1" Classes="secondary" Text="{l:Tr DiagnosticsHint}" VerticalAlignment="Center"/>
                         <Button Grid.Column="2" Content="{l:Tr Open}" Click="OnOpenDiagnostics"/>
                     </Grid>
-                </StackPanel>
-            </Border>
-        </Border>
-
-        <!-- Link Discord: waiting for Discord and the server -->
-        <Border Grid.RowSpan="2" IsVisible="{Binding IsLinking}" Background="#CC0F1116">
-            <Border Classes="surface" Width="440" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center">
-                <StackPanel Spacing="16">
-                    <TextBlock Classes="h2" Text="{l:Tr LinkingTitle}"/>
-                    <ProgressBar IsIndeterminate="True" Foreground="{StaticResource AccentBrush}"/>
-                    <TextBlock Classes="secondary" Text="{l:Tr LinkingText}" TextWrapping="Wrap"/>
-                    <Button HorizontalAlignment="Right" Content="{l:Tr Cancel}" Command="{Binding CloseLinkCommand}"/>
-                </StackPanel>
-            </Border>
-        </Border>
-
-        <!-- Link Discord failed: the cause in plain words, the raw error below -->
-        <Border Grid.RowSpan="2" IsVisible="{Binding IsLinkFailed}" Background="#CC0F1116">
-            <Border Classes="surface" Width="440" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center">
-                <StackPanel Spacing="16">
-                    <TextBlock Classes="h2" Text="{l:Tr LinkFailedTitle}" Foreground="{StaticResource EnemyBrush}"/>
-                    <TextBlock Text="{Binding LinkFailCause}" TextWrapping="Wrap"/>
-                    <TextBlock Classes="secondary" FontSize="12" Text="{Binding LinkFailDetail}" TextWrapping="Wrap"/>
-                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-                        <Button Content="{l:Tr Close}" Command="{Binding CloseLinkCommand}"/>
-                        <Button Classes="primary" Content="{l:Tr TryAgain}" Command="{Binding LinkDiscordCommand}"/>
-                    </StackPanel>
                 </StackPanel>
             </Border>
         </Border>

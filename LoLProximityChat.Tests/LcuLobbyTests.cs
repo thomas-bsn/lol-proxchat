@@ -30,15 +30,15 @@ public class LcuLobbyTests
         {
           "gameConfig": { "isCustom": true, "customTeam100": [], "customTeam200": [] },
           "members": [
-            { "puuid": "p-alice", "summonerId": 1, "gameName": "Alice", "tagLine": "EUW", "isBot": false },
+            { "puuid": "p-alice", "summonerId": 1, "gameName": "Alice", "tagLine": "EUW", "summonerIconId": 4568, "isBot": false },
             { "puuid": "p-bob", "summonerId": 2, "summonerName": "", "isBot": false }
           ]
         }
         """;
 
     [Fact]
-    public void Custom_lobby_gives_riot_ids_and_puuids_of_members()
-        => Assert.Equal([new LobbyMember("Alice#EUW", "p-alice"), new LobbyMember("", "p-bob")],
+    public void Custom_lobby_gives_riot_ids_puuids_and_summoner_icons_of_members()
+        => Assert.Equal([new LobbyMember("Alice#EUW", "p-alice", 4568), new LobbyMember("", "p-bob", null)],
                         LcuLobby.ParseMembers(CustomLobby));
 
     [Fact]
@@ -48,6 +48,11 @@ public class LcuLobbyTests
     [Fact]
     public void Summoner_gives_riot_id()
         => Assert.Equal("Bob#1234", LcuLobby.RiotIdOf("""{ "gameName": "Bob", "tagLine": "1234", "puuid": "p-bob" }"""));
+
+    // GET /lol-summoner/v1/current-summoner names it profileIconId, the lobby summonerIconId
+    [Fact]
+    public void Current_summoner_gives_its_profile_icon()
+        => Assert.Equal(29, LcuLobby.ProfileIconOf("""{ "gameName": "Bob", "tagLine": "1234", "profileIconId": 29 }"""));
 
     [Fact]
     public void Summoner_without_tag_gives_no_riot_id()

@@ -1,11 +1,12 @@
-﻿using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Serialization;
 using LoLProximityChat.Core.Services;
 
 namespace LoLProximityChat.Core.Models
 {
+    [JsonConverter(typeof(JsonStringEnumConverter))] // readable in config.json
+    public enum VoiceMode { PushToTalk, VoiceActivity }
+
     public class AppConfig
     {
         public int    MinimapX         { get; set; }
@@ -24,22 +25,9 @@ namespace LoLProximityChat.Core.Models
         // community build: always the NAS, whatever an older config.json says
         [JsonIgnore] public string ServerUrl { get => CommunityServerUrl; set { } }
 #endif
-        // Linked Discord account's token ("" = not linked), stored encrypted for the current Windows user (DPAPI)
-        public string DiscordTokenProtected { get; set; } = "";
-        [JsonIgnore]
-        public string DiscordAccessToken
-        {
-            get
-            {
-                if (DiscordTokenProtected == "") return "";
-                try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(DiscordTokenProtected), null, DataProtectionScope.CurrentUser)); }
-                catch (Exception ex) when (ex is CryptographicException or FormatException) { return ""; } // other user or machine: link again
-            }
-            set => DiscordTokenProtected = value == "" ? ""
-                : Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(value), null, DataProtectionScope.CurrentUser));
-        }
-        public string DiscordClientId { get; set; } = "989513523359006800";
-        public bool   RestoreVolumes  { get; set; } = true; // after a game, give friends back their own Discord volume
+        public string?    MicDeviceId   { get; set; } // WASAPI endpoint id (MMDevice.ID), null = Windows' default mic
+        public VoiceMode? VoiceMode     { get; set; } // null until the first launch screen saves it
+        public string     PushToTalkKey { get; set; } = "V";
         public string Language        { get; set; } = AppLanguage.Default; // UI language: "en" or "fr"
 
         private static readonly string ConfigPath =

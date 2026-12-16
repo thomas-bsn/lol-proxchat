@@ -17,7 +17,7 @@ public class HistoryStoreTests : IDisposable
 
     private ClosedRoom Game(string code, string champion = "Zed", string riot = "Alice#EUW", string reason = "left") =>
         new(code, _time.Now - TimeSpan.FromMinutes(30), _time.Now, reason,
-            [new PlayerView(riot, "alice", champion, 0, "ORDER", false, true, _time.Now), new PlayerView("Bob#EUW", "", "Ahri", 0, "CHAOS", true, true, _time.Now)]);
+            [new PlayerView(riot, champion, 0, "ORDER", false, true, _time.Now), new PlayerView("Bob#EUW", "Ahri", 0, "CHAOS", true, true, _time.Now)]);
 
     [Fact]
     public void Records_a_closed_game_with_its_players()
@@ -28,7 +28,7 @@ public class HistoryStoreTests : IDisposable
         var game = Assert.Single(games);
         Assert.Equal(1, total);
         Assert.Equal(("54F81B7B", "lost", TimeSpan.FromMinutes(30)), (game.Code, game.Reason, game.Ended - game.Started));
-        Assert.Equal([new HistoryPlayer("Alice#EUW", "alice", "Zed", "ORDER"), new HistoryPlayer("Bob#EUW", "", "Ahri", "CHAOS")], game.Players);
+        Assert.Equal([new HistoryPlayer("Alice#EUW", "Zed", "ORDER"), new HistoryPlayer("Bob#EUW", "Ahri", "CHAOS")], game.Players);
     }
 
     [Fact]
@@ -52,7 +52,7 @@ public class HistoryStoreTests : IDisposable
     }
 
     [Fact]
-    public void Searches_riot_id_discord_and_champion_newest_first_by_page()
+    public void Searches_riot_id_and_champion_newest_first_by_page()
     {
         var store = Store();
         store.Add(Game("G1", champion: "Zed"));
@@ -63,7 +63,7 @@ public class HistoryStoreTests : IDisposable
 
         Assert.Equal(["G3", "G1"], store.Query("zed", 1, 10).games.Select(g => g.Code));
         Assert.Equal(["G2"], store.Query("carol", 1, 10).games.Select(g => g.Code));
-        Assert.Equal(3, store.Query("ALICE", 1, 10).total); // the Discord name "alice" is in every game
+        Assert.Equal(3, store.Query("BOB", 1, 10).total); // Bob#EUW is in every game, any case
         Assert.Empty(store.Query("%", 1, 10).games); // a LIKE wildcard is searched as text
         var page2 = store.Query(null, 2, 2);
         Assert.Equal(3, page2.total);
@@ -76,14 +76,14 @@ public class HistoryStoreTests : IDisposable
         var store = Store();
         var start = _time.Now;
         store.Add(new ClosedRoom("54F81B7B", start, start + TimeSpan.FromMinutes(12), "restart",
-            [new PlayerView("Alice#EUW", "alice", "", 0, "", false, true, start)]));
+            [new PlayerView("Alice#EUW", "", 0, "", false, true, start)]));
         var back = start + TimeSpan.FromMinutes(12.5);
         store.Add(new ClosedRoom("54F81B7B", back, back + TimeSpan.FromMinutes(20), "left",
-            [new PlayerView("Alice#EUW", "alice", "Zed", 0, "ORDER", false, true, back), new PlayerView("Bob#EUW", "", "Ahri", 0, "CHAOS", false, true, back)]));
+            [new PlayerView("Alice#EUW", "Zed", 0, "ORDER", false, true, back), new PlayerView("Bob#EUW", "Ahri", 0, "CHAOS", false, true, back)]));
 
         var game = Assert.Single(store.Query(null, 1, 10).games);
         Assert.Equal((start, back + TimeSpan.FromMinutes(20), "left"), (game.Started, game.Ended, game.Reason));
-        Assert.Equal([new HistoryPlayer("Alice#EUW", "alice", "Zed", "ORDER"), new HistoryPlayer("Bob#EUW", "", "Ahri", "CHAOS")], game.Players);
+        Assert.Equal([new HistoryPlayer("Alice#EUW", "Zed", "ORDER"), new HistoryPlayer("Bob#EUW", "Ahri", "CHAOS")], game.Players);
     }
 
     [Fact]

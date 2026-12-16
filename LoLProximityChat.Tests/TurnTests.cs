@@ -66,7 +66,7 @@ public class TurnTests : IAsyncLifetime
     public async Task A_player_in_a_room_gets_the_relay_with_its_credentials()
     {
         var alice = await Connect();
-        await alice.JoinGameAsync("ROOM", "Alice#EUW", "");
+        await alice.JoinGameAsync("ROOM", "Alice#EUW");
 
         var servers = await alice.GetIceServersAsync();
 
@@ -88,7 +88,7 @@ public class TurnTests : IAsyncLifetime
     public async Task A_player_who_left_the_room_gets_no_credentials()
     {
         var alice = await Connect();
-        await alice.JoinGameAsync("ROOM", "Alice#EUW", "");
+        await alice.JoinGameAsync("ROOM", "Alice#EUW");
         await alice.LeaveGameAsync();
 
         Assert.Null(await alice.GetIceServersAsync());

@@ -33,7 +33,7 @@
 </section>
 <section aria-labelledby="h-rooms" style="margin-top:28px">
   <div class="row spread"><h2 id="h-rooms">ROOMS</h2><span class="muted">Newest first · a room opens in its own window, with its live log</span></div>
-  <div class="field search"><label for="q">Search players</label><input id="q" type="search" placeholder="Riot ID, Discord name or champion" autocomplete="off"></div>
+  <div class="field search"><label for="q">Search players</label><input id="q" type="search" placeholder="Riot ID or champion" autocomplete="off"></div>
   <p class="muted" id="match-text" hidden></p>
   <div class="table" id="rooms"></div>
   <div class="pager" id="rooms-pager"></div>
@@ -44,7 +44,7 @@
 <section aria-labelledby="h-hist">
   <div class="row spread"><h2 id="h-hist">LAST GAMES</h2><span class="muted">Newest first · kept 30 days</span></div>
   <div class="tiles" id="hist-stats"></div>
-  <div class="field search"><label for="hq">Search games</label><input id="hq" type="search" placeholder="Riot ID, Discord name or champion" autocomplete="off"></div>
+  <div class="field search"><label for="hq">Search games</label><input id="hq" type="search" placeholder="Riot ID or champion" autocomplete="off"></div>
   <div class="table" id="games"></div>
   <div class="pager" id="games-pager"></div>
 </section>
@@ -81,10 +81,10 @@ function renderState(s) {
   if (searching) {
     $("match-text").textContent = `${s.matches.total} ${s.matches.total === 1 ? "player matches" : "players match"} “${live.q}”`;
     const rows = s.matches.items.map((p) => `<tr><th scope="row"><div class="player">${icon(p.champion, p.team)}${esc(p.riot)}</div></th>
-      <td>${esc(p.champion || "—")}</td><td class="${p.discord ? "" : "warn"}">${esc(p.discord || "No Discord")}</td>
+      <td>${esc(p.champion || "—")}</td>
       <td>${roomLink(p.room, p.test)}</td><td class="${p.dead ? "muted" : "ok"}">${p.dead ? "Dead" : "Alive"}</td></tr>`).join("");
-    setHtml($("rooms"), `<table><thead><tr><th scope="col">Player</th><th scope="col">Champion</th><th scope="col">Discord</th><th scope="col">Room</th><th scope="col">Status</th></tr></thead>
-      <tbody>${rows || '<tr><td colspan="5" class="empty">No player matches.</td></tr>'}</tbody></table>`);
+    setHtml($("rooms"), `<table><thead><tr><th scope="col">Player</th><th scope="col">Champion</th><th scope="col">Room</th><th scope="col">Status</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="4" class="empty">No player matches.</td></tr>'}</tbody></table>`);
     pager("rooms-pager", s.matches, changeLive);
   } else {
     const rows = s.rooms.items.map((r) => `<tr><th scope="row">${roomLink(r.code, r.test)}</th>

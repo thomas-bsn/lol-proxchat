@@ -9,10 +9,9 @@ catch (ArgumentException ex)
     return 1;
 }
 
-var serverUrl       = $"{opts.ServerUrl}/proximity?v=4"; // the server's MinClientVersion
-var gameId          = opts.Room;
-var playerName      = opts.Name;
-var discordUsername = opts.Discord; // doit être dans ton vocal Discord pour que son volume varie
+var serverUrl  = $"{opts.ServerUrl}/proximity?v=4"; // the server's MinClientVersion
+var gameId     = opts.Room;
+var playerName = opts.Name;
 
 var connection = new HubConnectionBuilder()
     .WithUrl(serverUrl)
@@ -32,7 +31,7 @@ connection.On<Dictionary<string, float>>("VolumesUpdated", volumes =>
     }
 });
 
-connection.On<string, string>("PlayerJoined", (name, discord) =>
+connection.On<string>("PlayerJoined", name =>
     Console.WriteLine($"[EVENT] PlayerJoined: {name}"));
 
 connection.On<string>("PlayerLeft", name =>
@@ -41,7 +40,7 @@ connection.On<string>("PlayerLeft", name =>
 await connection.StartAsync();
 Console.WriteLine($"[OK] Connecté à {serverUrl} — connectionId={connection.ConnectionId}");
 
-await connection.InvokeAsync("JoinGame", gameId, playerName, discordUsername);
+await connection.InvokeAsync("JoinGame", gameId, playerName);
 await connection.InvokeAsync("SetChampion", opts.Champion, 0, opts.Team);
 Console.WriteLine($"[OK] JoinGame envoyé → room {gameId} ({opts.Champion})");
 

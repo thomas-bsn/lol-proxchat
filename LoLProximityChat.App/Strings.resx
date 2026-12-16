@@ -7,14 +7,11 @@
   <data name="Settings" xml:space="preserve"><value>Settings</value></data>
   <data name="Close" xml:space="preserve"><value>Close</value></data>
   <data name="FirstLaunchTitle" xml:space="preserve"><value>Hear your friends when they're close on the Rift.</value></data>
-  <data name="LinkDiscord" xml:space="preserve"><value>Link Discord</value></data>
   <data name="WaitingTitle" xml:space="preserve"><value>Waiting for a custom game</value></data>
   <data name="WaitingHint" xml:space="preserve"><value>Start a custom game in League: Rift Voice joins its room on the loading screen.</value></data>
   <data name="HasRiftVoice" xml:space="preserve"><value>Has Rift Voice</value></data>
   <data name="NeedsRiftVoice" xml:space="preserve"><value>Needs Rift Voice</value></data>
-  <data name="Voice" xml:space="preserve"><value>Voice</value></data>
   <data name="Server" xml:space="preserve"><value>Server</value></data>
-  <data name="InYourVoiceChannel" xml:space="preserve"><value>IN YOUR VOICE CHANNEL</value></data>
   <data name="TryWithoutLeague" xml:space="preserve"><value>Try it without League</value></data>
   <data name="Talking" xml:space="preserve"><value>Talking</value></data>
   <data name="YourTeam" xml:space="preserve"><value>YOUR TEAM</value></data>
@@ -27,29 +24,16 @@
   <data name="You" xml:space="preserve"><value>You</value></data>
   <data name="TestRoomEmpty" xml:space="preserve"><value>Nobody else yet: your friends click Try it without League too.</value></data>
   <data name="TryAgain" xml:space="preserve"><value>Try again</value></data>
-  <data name="DiscordClosedTitle" xml:space="preserve"><value>Discord is closed</value></data>
-  <data name="DiscordClosedCause" xml:space="preserve"><value>Rift Voice changes your friends' volumes through the Discord app, and it isn't running on this PC.</value></data>
-  <data name="DiscordClosedFix" xml:space="preserve"><value>Open Discord, then try again.</value></data>
   <data name="ServerUnreachableTitle" xml:space="preserve"><value>Can't reach the Rift Voice server</value></data>
   <data name="ServerUnreachableCause" xml:space="preserve"><value>The server didn't answer.</value></data>
   <data name="ServerUnreachableFix" xml:space="preserve"><value>Check your internet connection and the server address in Settings, then try again.</value></data>
-  <data name="NotInVoiceTitle" xml:space="preserve"><value>You're not in a voice channel</value></data>
-  <data name="NotInVoiceCause" xml:space="preserve"><value>Proximity only works on the people in your Discord voice channel.</value></data>
-  <data name="NotInVoiceFix" xml:space="preserve"><value>Join the voice channel of your friends in Discord.</value></data>
   <data name="UpdateRequiredTitle" xml:space="preserve"><value>Update Rift Voice</value></data>
   <data name="UpdateRequiredCause" xml:space="preserve"><value>This version no longer works with the Rift Voice server.</value></data>
   <data name="UpdateRequiredFix" xml:space="preserve"><value>Get the latest version from your community, then start it again.</value></data>
-  <data name="Linked" xml:space="preserve"><value>Linked</value></data>
-  <data name="NotLinked" xml:space="preserve"><value>Not linked</value></data>
   <data name="Connecting" xml:space="preserve"><value>Connecting…</value></data>
   <data name="Connected" xml:space="preserve"><value>Connected</value></data>
   <data name="Unreachable" xml:space="preserve"><value>Unreachable</value></data>
-  <data name="VoiceCount" xml:space="preserve"><value>{0} in your channel</value></data>
-  <data name="NotInVoiceChannel" xml:space="preserve"><value>Not in a voice channel</value></data>
   <data name="Language" xml:space="preserve"><value>Language</value></data>
-  <data name="Unlink" xml:space="preserve"><value>Unlink</value></data>
-  <data name="Volumes" xml:space="preserve"><value>Volumes</value></data>
-  <data name="RestoreVolumes" xml:space="preserve"><value>Restore volumes after a game</value></data>
   <data name="Minimap" xml:space="preserve"><value>Minimap</value></data>
   <data name="Recalibrate" xml:space="preserve"><value>Recalibrate</value></data>
   <data name="Change" xml:space="preserve"><value>Change</value></data>
@@ -83,33 +67,16 @@
   <data name="DiagTracker" xml:space="preserve"><value>Tracker: {0} · position {1}</value></data>
   <data name="TrackerScanning" xml:space="preserve"><value>scanning</value></data>
   <data name="TrackerLocked" xml:space="preserve"><value>locked</value></data>
-  <data name="DiagDiscord" xml:space="preserve"><value>Discord: pipe {0} · {1}</value></data>
-  <data name="DiagVoice" xml:space="preserve"><value>Voice: {0}</value></data>
-  <data name="DiagNoMembers" xml:space="preserve"><value>no members</value></data>
   <data name="DiagRiftVoice" xml:space="preserve"><value>Rift Voice: connected to {0}</value></data>
   <data name="DiagLobby" xml:space="preserve"><value>Lobby: {0}</value></data>
   <data name="ConnectedLower" xml:space="preserve"><value>connected</value></data>
   <data name="Disconnected" xml:space="preserve"><value>disconnected</value></data>
-  <data name="DiagNoDiscord" xml:space="preserve"><value>no Discord</value></data>
-  <data name="DiagFoundInVoice" xml:space="preserve"><value>{0} found in voice</value></data>
-  <data name="DiagNotInVoice" xml:space="preserve"><value>{0} not in voice</value></data>
-  <data name="DiscordNotConnected" xml:space="preserve"><value>Not connected</value></data>
-  <data name="DiscordNotFound" xml:space="preserve"><value>Discord not found</value></data>
-  <data name="DiscordWaitingAuth" xml:space="preserve"><value>Waiting for authorization</value></data>
-  <data name="DiscordPipeClosed" xml:space="preserve"><value>Connection to Discord lost: {0}</value></data>
-  <data name="DiscordAuthDenied" xml:space="preserve"><value>Authorization refused: {0}</value></data>
-  <data name="DiscordAuthFailed" xml:space="preserve"><value>Sign-in failed: {0}</value></data>
-  <data name="DiscordAuthorized" xml:space="preserve"><value>Authorized</value></data>
-  <data name="DiscordTokenFailed" xml:space="preserve"><value>Token exchange failed: {0}</value></data>
-  <data name="DiscordServerUnreachable" xml:space="preserve"><value>Server unreachable: {0}</value></data>
-  <data name="LinkingTitle" xml:space="preserve"><value>Linking Discord…</value></data>
-  <data name="LinkingText" xml:space="preserve"><value>Accept the request in Discord. Its window can open behind this one.</value></data>
-  <data name="Cancel" xml:space="preserve"><value>Cancel</value></data>
-  <data name="LinkFailedTitle" xml:space="preserve"><value>Discord link failed</value></data>
-  <data name="DiscordNotFoundCause" xml:space="preserve"><value>Discord isn't running on this PC. Open the Discord app, then try again.</value></data>
-  <data name="DiscordAuthDeniedCause" xml:space="preserve"><value>The request was refused or closed in Discord.</value></data>
-  <data name="DiscordServerUnreachableCause" xml:space="preserve"><value>The Rift Voice server ({0}) doesn't answer: it may be down, or the address in the settings is wrong.</value></data>
-  <data name="DiscordTokenFailedCause" xml:space="preserve"><value>The Rift Voice server ({0}) refused the request: it may run another version, or its Discord client ID, secret or redirect is wrong.</value></data>
-  <data name="DiscordAuthFailedCause" xml:space="preserve"><value>Discord refused the sign-in. If it keeps failing, check you're an App Tester of the Discord app.</value></data>
-  <data name="DiscordPipeClosedCause" xml:space="preserve"><value>Discord was closed or restarted during the link.</value></data>
+  <data name="Mic" xml:space="preserve"><value>Mic</value></data>
+  <data name="VoiceModeLabel" xml:space="preserve"><value>Mode</value></data>
+  <data name="PushToTalkV" xml:space="preserve"><value>Push-to-talk (V)</value></data>
+  <data name="VoiceActivity" xml:space="preserve"><value>Voice detection</value></data>
+  <data name="LetsGo" xml:space="preserve"><value>Let's go</value></data>
+  <data name="DefaultMic" xml:space="preserve"><value>Windows default</value></data>
+  <data name="MicNotFound" xml:space="preserve"><value>Mic not found</value></data>
+  <data name="InYourLobby" xml:space="preserve"><value>IN YOUR LOBBY</value></data>
 </root>

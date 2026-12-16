@@ -7,7 +7,7 @@ Built with C# Avalonia + ASP.NET Core SignalR.
 
 ## How it works
 
-Each player runs the app alongside League of Legends. Your position is detected from your minimap and sent to a shared server. The server calculates distances between all players in real time and adjusts audio volumes accordingly — invisible champions (Shaco, Evelynn) can still be heard if they're nearby.
+Each player runs the app alongside League of Legends. Your position is detected from your minimap and sent to a shared server. The server calculates distances between all players in real time; the players' voices go peer to peer (WebRTC), each one at the volume the server computed — invisible champions (Shaco, Evelynn) can still be heard if they're nearby.
 
 ## Features
 
@@ -28,35 +28,22 @@ cd LoLProximityChat.App
 dotnet run
 ```
 
-On first launch open the settings (gear), click **Recalibrate** next to Minimap and adjust the rectangle over your minimap.
+On first launch the app asks for your mic (Windows' default is preselected) and the mode: push-to-talk (V) or voice detection. If the minimap is not found, open the settings (gear), click **Recalibrate** next to Minimap and adjust the rectangle over your minimap.
 
-## Discord setup
+No account is needed: players are known by their Riot ID. While you wait in a custom lobby, the app lists its players and shows who has Rift Voice open.
 
-Volumes are applied through Discord's local RPC, which needs a Discord application.
-
-1. Create an application in the [Discord Developer Portal](https://discord.com/developers/applications). Note its **client ID** and **client secret** (OAuth2 page).
-2. Under **OAuth2 → Redirects**, add the redirect URI the server will use (default `http://localhost`).
-3. Under **App Testers**, add every player. The `rpc` and `rpc.voice.read` scopes are restricted, so only testers can authorize the app.
-4. Set the client ID on each player's machine: the client reads `DiscordClientId` from its config file (see below). It must match the server's `DISCORD_CLIENT_ID`.
-5. In the app, open **🎙 Audio** and enter your Discord **username** (e.g. `gslastplayer`), not your display name, then click **Sauvegarder**.
-
-Discord must be running when the client connects; it shows an authorization prompt on first use.
+## Server
 
 ### Server environment variables
 
 | Variable | Default | Purpose |
 |---|---|---|
 | `PORT` | `5128` | HTTP port, bound on `0.0.0.0` |
-| `DISCORD_CLIENT_ID` | — | Discord application client ID |
-| `DISCORD_CLIENT_SECRET` | — | Discord application client secret |
-| `DISCORD_REDIRECT_URI` | `http://localhost` | Must match a redirect declared in the portal |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | — | Sign-in of the dashboard at `/admin`; without both, `/admin` answers 404 |
 | `DATA_DIR` | `/data` in the image | Game history (`riftvoice.db`, SQLite, kept 30 days) and admin session keys |
 | `APP_VERSION` | set by CI | Shown on the dashboard (`sha-<commit>`) |
 | `TURN_SECRET` | — | Secret shared with coturn (`static-auth-secret`); without it the voice gets STUN only |
 | `TURN_URLS` | — | Comma-separated TURN addresses given to players, e.g. `turn:host:3478?transport=udp,turn:host:3478?transport=tcp` |
-
-The Discord values can also come from configuration keys `Discord:ClientId`, `Discord:ClientSecret` and `Discord:RedirectUri`; environment variables take precedence. The server refuses to start if the client ID or secret is missing.
 
 Run the server locally (`dotnet run` in `LoLProximityChat.Server`), or with the image `ghcr.io/thomas-bsn/riftvoice-server:latest` that CI publishes on every push to `main` (`docker-compose.yml`, port 8080, a volume on `/data`).
 
@@ -76,8 +63,8 @@ The dashboard does not show relayed traffic: it goes through coturn, not the ser
 
 `https://<server>/admin`, after signing in with `ADMIN_USERNAME` / `ADMIN_PASSWORD`:
 
-- **Live**: server health (connections, messages per second, protocol, version, uptime), CPU and memory of the server and the machine (amber at 70 %, red at 90 %), the rooms newest first with their players by team, and a search by Riot ID, Discord name or champion.
-- **A room** opens in its own window: both teams (champion, Discord, alive or dead) and its live log, with joins, deaths and every volume computed. The log shows distances, so it never leaves `/admin`.
+- **Live**: server health (connections, messages per second, protocol, version, uptime), CPU and memory of the server and the machine (amber at 70 %, red at 90 %), the rooms newest first with their players by team, and a search by Riot ID or champion.
+- **A room** opens in its own window: both teams (champion, alive or dead) and its live log, with joins, deaths and every volume computed. The log shows distances, so it never leaves `/admin`.
 - **History**: the games of the last 30 days, with a search.
 
 Lists show 5, 10, 25 or 50 per page. Player coordinates are never shown.
@@ -86,17 +73,17 @@ Lists show 5, 10, 25 or 50 per page. Player coordinates are never shown.
 
 The Release build always connects to `https://riftvoice.thomas-forge.dev`. The Debug build defaults to `http://localhost:5128` and lets you change the server in its settings.
 
-Settings are stored in `%APPDATA%\LoLProximityChat\config.json` (`ServerUrl`, `MyDiscordUsername`, `DiscordClientId`, minimap calibration). The file is created on the first save; edit `DiscordClientId` there by hand.
+Settings are stored in `%APPDATA%\LoLProximityChat\config.json` (`ServerUrl`, `MicDeviceId`, `VoiceMode`, `PushToTalkKey`, minimap calibration). The first launch screen creates it.
 
 ## Testing without League
 
-**Test mode.** When no game is running, click **🧪 Mode test** in the main window. The client joins room `TEST` and sends a fixed position at the map center (7400, 7400) every second. Your player name is your saved Discord username, or your Windows user name if none is set. Click **■ Stop test** to leave the room and reset Discord volumes to 100 %.
+**Test mode.** When no game is running, click **🧪 Mode test** in the main window. The client joins room `TEST` and sends a fixed position at the map center (7400, 7400) every second. Your player name is your Riot ID if the League client is open, else your Windows user name. Click **■ Stop test** to leave the room.
 
 **FakePlayer.** A console client that joins a room and moves around:
 
 ```bash
 cd LoLProximityChat.FakePlayer
-dotnet run -- --discord <their Discord username>
+dotnet run -- --name "Bot#TEST"
 ```
 
 | Option | Default |
@@ -104,13 +91,12 @@ dotnet run -- --discord <their Discord username>
 | `--server <url>` | `http://localhost:5128` |
 | `--room <id>` | `TEST` |
 | `--name <LoL name>` | `FakePlayer#TEST` |
-| `--discord <Discord username>` | empty |
 | `--champion <Data Dragon key>` | `Garen` |
 | `--team ORDER\|CHAOS` | `CHAOS` |
 
 It starts at (7227, 7400), next to the test-mode position. Keys: `R` / `E` move 500 units closer to / farther from the test-mode position, `M` back to the center, `F` far away (out of range), `D` dead / alive, `Q` quit. Volumes received from the server are printed.
 
-To hear a volume change, `--discord` must be the username of someone in your current Discord voice channel, and both sides must use the same `--server` and room. Volume stays at 100 % up to 900 units, then fades to 0 at 1350 units (a champion's sight range).
+It has no voice: it shows the volumes the server computes. Both sides must use the same `--server` and room. Volume stays at 100 % up to 900 units, then fades to 0 at 1350 units (a champion's sight range).
 
 ## Screenshots
 

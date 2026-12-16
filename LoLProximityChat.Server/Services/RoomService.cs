@@ -1,7 +1,7 @@
 ﻿namespace LoLProximityChat.Server.Services
 {
     // What /admin sees of a player: never its coordinates, only whether it sent one
-    public record PlayerView(string Riot, string Discord, string Champion, int Skin, string Team, bool Dead, bool Positioned, DateTimeOffset Joined);
+    public record PlayerView(string Riot, string Champion, int Skin, string Team, bool Dead, bool Positioned, DateTimeOffset Joined);
     public record RoomView(string Code, bool Test, DateTimeOffset Started, List<PlayerView> Players);
     // Reason: "left" (the last player left the game), "lost" (its connection dropped), "restart" (server stopping)
     public record ClosedRoom(string Code, DateTimeOffset Started, DateTimeOffset Ended, string Reason, List<PlayerView> Players);
@@ -15,7 +15,6 @@
         private class Player
         {
             public required string ConnectionId;
-            public required string Discord;
             public required DateTimeOffset Joined;
             public (float x, float y)? Position; // null tant que le client n'en a pas envoyé
             public DateTimeOffset PositionAt;
@@ -48,7 +47,7 @@
 
         public RoomService(TimeProvider? time = null) => _time = time ?? TimeProvider.System;
 
-        public void AddPlayer(string connectionId, string playerName, string gameId, string discordUsername)
+        public void AddPlayer(string connectionId, string playerName, string gameId)
         {
             ClosedRoom? closed;
             lock (_lock)
@@ -60,7 +59,7 @@
                 // même pseudo dans la même room : reconnexion arrivée avant le OnDisconnected de l'ancienne connexion
                 if (room.Players.TryGetValue(playerName, out var previous))
                     _connections.Remove(previous.ConnectionId);
-                var player = new Player { ConnectionId = connectionId, Discord = discordUsername, Joined = now };
+                var player = new Player { ConnectionId = connectionId, Joined = now };
                 if (room.Seen.TryGetValue(playerName, out var seen)) // a reconnection keeps its champion
                     (player.Champion, player.Skin, player.Team) = (seen.Champion, seen.Skin, seen.Team);
                 room.Players[playerName] = room.Seen[playerName] = player;
@@ -126,16 +125,6 @@
                 if (!_connections.TryGetValue(connectionId, out var key) || key.playerName == toPlayer) return null;
                 if (!_rooms[key.gameId].Players.TryGetValue(toPlayer, out var peer)) return null;
                 return (key.playerName, peer.ConnectionId);
-            }
-        }
-
-        // retourne le mapping LoL → Discord pour tous les joueurs de la room
-        public Dictionary<string, string> GetDiscordMapping(string gameId)
-        {
-            lock (_lock)
-            {
-                if (!_rooms.TryGetValue(gameId, out var room)) return new();
-                return room.Players.Where(p => p.Value.Discord != "").ToDictionary(p => p.Key, p => p.Value.Discord);
             }
         }
 
@@ -267,7 +256,7 @@
             new(code, code == TestRoom, room.Started, room.Players.Select(p => View(p.Key, p.Value)).ToList());
 
         private static PlayerView View(string name, Player p) =>
-            new(name, p.Discord, p.Champion, p.Skin, p.Team, p.Dead, p.Position.HasValue, p.Joined);
+            new(name, p.Champion, p.Skin, p.Team, p.Dead, p.Position.HasValue, p.Joined);
 
         private static float Distance((float x, float y) a, (float x, float y) b) =>
             MathF.Sqrt(MathF.Pow(a.x - b.x, 2) + MathF.Pow(a.y - b.y, 2));
