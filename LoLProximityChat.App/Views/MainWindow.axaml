@@ -172,7 +172,7 @@
                     </ItemsControl>
                 </StackPanel>
                 <Button Classes="primary" HorizontalAlignment="Center" Padding="28,13" FontSize="16"
-                        Content="{l:Tr TryWithoutLeague}"
+                        Content="{l:Tr TryWithoutLeague}" IsVisible="{Binding CanTest}"
                         Command="{Binding TryWithoutLeagueCommand}" IsEnabled="{Binding !IsBusy}"/>
             </StackPanel>
 
@@ -305,7 +305,8 @@
                             <Button Grid.Column="2" Content="{l:Tr Recalibrate}" Click="OnRecalibrate"/>
                         </Grid>
 
-                        <Grid ColumnDefinitions="140,*,Auto" RowDefinitions="Auto,Auto" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel">
+                        <Grid ColumnDefinitions="140,*,Auto" RowDefinitions="Auto,Auto" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel"
+                              IsVisible="{Binding CanChangeServer}">
                             <TextBlock Text="{l:Tr Server}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             <TextBox Grid.Column="1" Text="{Binding ServerUrl}"/>
                             <Button Grid.Column="2" Content="{l:Tr Change}" Margin="8,0,0,0" Command="{Binding ChangeServerCommand}"/>

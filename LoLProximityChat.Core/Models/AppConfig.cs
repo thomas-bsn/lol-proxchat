@@ -12,7 +12,18 @@ namespace LoLProximityChat.Core.Models
         public int    MinimapY         { get; set; }
         public int    MinimapSize      { get; set; }
         public bool   MinimapManual    { get; set; } // Recalibrate saved: X/Y/Size win over League's settings
-        public string ServerUrl        { get; set; } = "https://lol-proxchat-production.up.railway.app";
+        public const string CommunityServerUrl = "https://riftvoice.thomas-forge.dev";
+#if DEBUG
+        public const bool DevBuild = true;  // dotnet run: test mode and Settings > Server are available
+#else
+        public const bool DevBuild = false; // community build (dotnet publish -c Release): neither of them
+#endif
+#if DEBUG
+        public string ServerUrl        { get; set; } = "http://localhost:5128"; // dev build: your own server, editable in Settings
+#else
+        // community build: always the NAS, whatever an older config.json says
+        [JsonIgnore] public string ServerUrl { get => CommunityServerUrl; set { } }
+#endif
         // Linked Discord account's token ("" = not linked), stored encrypted for the current Windows user (DPAPI)
         public string DiscordTokenProtected { get; set; } = "";
         [JsonIgnore]

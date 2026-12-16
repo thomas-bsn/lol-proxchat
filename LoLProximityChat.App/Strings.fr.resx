@@ -38,6 +38,9 @@
   <data name="NotInVoiceTitle" xml:space="preserve"><value>Tu n'es pas dans un salon vocal</value></data>
   <data name="NotInVoiceCause" xml:space="preserve"><value>La proximité ne marche qu'avec les personnes de ton salon vocal Discord.</value></data>
   <data name="NotInVoiceFix" xml:space="preserve"><value>Rejoins le salon vocal de tes amis dans Discord.</value></data>
+  <data name="UpdateRequiredTitle" xml:space="preserve"><value>Mets à jour Rift Voice</value></data>
+  <data name="UpdateRequiredCause" xml:space="preserve"><value>Cette version ne fonctionne plus avec le serveur Rift Voice.</value></data>
+  <data name="UpdateRequiredFix" xml:space="preserve"><value>Récupère la dernière version auprès de ta communauté, puis relance-la.</value></data>
   <data name="Linked" xml:space="preserve"><value>Lié</value></data>
   <data name="NotLinked" xml:space="preserve"><value>Non lié</value></data>
   <data name="Connecting" xml:space="preserve"><value>Connexion…</value></data>

@@ -40,6 +40,7 @@ namespace LoLProximityChat.App.ViewModels
         public bool ConnectionChecked { get; private set; }
         public bool ServerConnected { get; private set; }
         public string? ServerError => _signalR.LastError;
+        public bool UpdateRequired => _signalR.UpdateRequired;
         public bool DiscordRunning => _discord.IsPipeConnected;
         public string DiscordStatus => Loc.T(_discord.Status, _discord.StatusDetail);
         public string DiscordStatusKey => _discord.Status;

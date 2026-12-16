@@ -16,6 +16,21 @@ namespace LoLProximityChat.Server.Hubs
             _logger = logger;
         }
 
+        // Older clients (no ?v= or a lower one) get "UpdateRequired" and are dropped
+        public const int MinClientVersion = 1;
+
+        public override async Task OnConnectedAsync()
+        {
+            var version = int.TryParse(Context.GetHttpContext()?.Request.Query["v"], out var v) ? v : 0;
+            if (version < MinClientVersion)
+            {
+                await Clients.Caller.SendAsync("UpdateRequired");
+                Context.Abort();
+                return;
+            }
+            await base.OnConnectedAsync();
+        }
+
         public async Task JoinGame(string gameId, string playerName, string discordUsername)
         {
             if (string.IsNullOrWhiteSpace(gameId) || string.IsNullOrWhiteSpace(playerName))

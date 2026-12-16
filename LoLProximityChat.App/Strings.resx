@@ -38,6 +38,9 @@
   <data name="NotInVoiceTitle" xml:space="preserve"><value>You're not in a voice channel</value></data>
   <data name="NotInVoiceCause" xml:space="preserve"><value>Proximity only works on the people in your Discord voice channel.</value></data>
   <data name="NotInVoiceFix" xml:space="preserve"><value>Join the voice channel of your friends in Discord.</value></data>
+  <data name="UpdateRequiredTitle" xml:space="preserve"><value>Update Rift Voice</value></data>
+  <data name="UpdateRequiredCause" xml:space="preserve"><value>This version no longer works with the Rift Voice server.</value></data>
+  <data name="UpdateRequiredFix" xml:space="preserve"><value>Get the latest version from your community, then start it again.</value></data>
   <data name="Linked" xml:space="preserve"><value>Linked</value></data>
   <data name="NotLinked" xml:space="preserve"><value>Not linked</value></data>
   <data name="Connecting" xml:space="preserve"><value>Connecting…</value></data>

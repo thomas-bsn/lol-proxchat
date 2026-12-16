@@ -3,6 +3,7 @@ using LoLProximityChat.Server.Hubs;
 using LoLProximityChat.Server.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LoLProximityChat.Tests;
@@ -32,6 +33,31 @@ public class SignalRClientTests
         await bob.JoinGameAsync("ROOM", "Bob", "bob_dc");
 
         Assert.Equal(("Bob", "bob_dc"), await joined.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
+    public async Task A_client_without_a_protocol_version_is_told_to_update_and_a_current_one_is_not()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddSignalR();
+        builder.Services.AddSingleton<RoomService>();
+        await using var app = builder.Build();
+        app.MapHub<ProximityHub>("/proximity");
+        await app.StartAsync();
+        var url = app.Urls.First();
+
+        // a build from before the version check: no ?v=
+        await using var old = new HubConnectionBuilder().WithUrl($"{url}/proximity").Build();
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        old.On("UpdateRequired", () => told.TrySetResult());
+        await old.StartAsync();
+        await told.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        await using var current = new SignalRClient(url);
+        await current.ConnectAsync();
+        await current.JoinGameAsync("ROOM", "Alice", "alice_dc"); // throws if the server dropped us
+        Assert.False(current.UpdateRequired);
     }
 
     [Fact]

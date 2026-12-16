@@ -50,6 +50,11 @@ public class ScreenRulesTests
             ScreenRules.Pick(Ok with { ConnectionChecked = false, DiscordRunning = false, ServerConnected = false }));
 
     [Fact]
+    public void An_old_version_turned_away_by_the_server_asks_for_an_update_before_anything()
+        => Assert.Equal((AppScreen.Problem, AppProblem.UpdateRequired),
+            ScreenRules.Pick(Ok with { UpdateRequired = true, DiscordLinked = false, ServerConnected = false }));
+
+    [Fact]
     public void Unknown_voice_channel_is_not_a_problem()
         => Assert.Equal((AppScreen.Waiting, AppProblem.None), ScreenRules.Pick(Ok with { InVoiceChannel = null }));
 

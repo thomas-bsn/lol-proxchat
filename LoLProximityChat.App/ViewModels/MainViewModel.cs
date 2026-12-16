@@ -82,6 +82,7 @@ namespace LoLProximityChat.App.ViewModels
 
         // ── Test mode ─────────────────────────────────────────────────────────
         public string LocalPlayerName => Session.LocalPlayerName;
+        public bool CanTest => AppConfig.DevBuild; // the community build has no test mode
         [ObservableProperty] private IReadOnlyList<TestPlayerCard> _testPlayers = [];
         public bool TestRoomEmpty => TestPlayers.Count <= 1;
         partial void OnTestPlayersChanged(IReadOnlyList<TestPlayerCard> value) => OnPropertyChanged(nameof(TestRoomEmpty));
@@ -103,6 +104,7 @@ namespace LoLProximityChat.App.ViewModels
             AppProblem.DiscordClosed     => Loc.T("DiscordClosedTitle"),
             AppProblem.ServerUnreachable => Loc.T("ServerUnreachableTitle"),
             AppProblem.NotInVoiceChannel => Loc.T("NotInVoiceTitle"),
+            AppProblem.UpdateRequired    => Loc.T("UpdateRequiredTitle"),
             _ => ""
         };
 
@@ -111,6 +113,7 @@ namespace LoLProximityChat.App.ViewModels
             AppProblem.DiscordClosed     => Loc.T("DiscordClosedCause"),
             AppProblem.ServerUnreachable => Session.ServerError ?? Loc.T("ServerUnreachableCause"), // raw error: technical, not translated
             AppProblem.NotInVoiceChannel => Loc.T("NotInVoiceCause"),
+            AppProblem.UpdateRequired    => Loc.T("UpdateRequiredCause"),
             _ => ""
         };
 
@@ -119,6 +122,7 @@ namespace LoLProximityChat.App.ViewModels
             AppProblem.DiscordClosed     => Loc.T("DiscordClosedFix"),
             AppProblem.ServerUnreachable => Loc.T("ServerUnreachableFix"),
             AppProblem.NotInVoiceChannel => Loc.T("NotInVoiceFix"),
+            AppProblem.UpdateRequired    => Loc.T("UpdateRequiredFix"),
             _ => ""
         };
 
@@ -168,7 +172,8 @@ namespace LoLProximityChat.App.ViewModels
                 ServerConnected:   Session.ServerConnected,
                 InVoiceChannel:    Session.InVoiceChannel,
                 InGame:            _lolInGame,
-                TestMode:          Session.IsTestMode));
+                TestMode:          Session.IsTestMode,
+                UpdateRequired:    Session.UpdateRequired));
             Screen  = screen;
             Problem = problem;
             if (IsTestMode) UpdateTestPlayers();
@@ -248,7 +253,7 @@ namespace LoLProximityChat.App.ViewModels
         [RelayCommand]
         private async Task TryWithoutLeague()
         {
-            if (IsBusy || _lolInGame) return;
+            if (IsBusy || _lolInGame || !CanTest) return;
             IsBusy = true;
             try { await Session.StartTestModeAsync(); }
             finally { IsBusy = false; Refresh(); }

@@ -5,7 +5,7 @@ public record FakePlayerArgs(string ServerUrl, string Room, string Name, string 
 
     public static FakePlayerArgs Parse(string[] args)
     {
-        var a = new FakePlayerArgs("https://lol-proxchat-production.up.railway.app", "TEST", "FakePlayer#TEST", "");
+        var a = new FakePlayerArgs("http://localhost:5128", "TEST", "FakePlayer#TEST", "");
         for (int i = 0; i < args.Length; i += 2)
         {
             if (i + 1 >= args.Length) throw new ArgumentException($"Valeur manquante pour {args[i]}");

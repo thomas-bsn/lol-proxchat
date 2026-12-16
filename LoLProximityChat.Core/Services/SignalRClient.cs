@@ -8,6 +8,10 @@ namespace LoLProximityChat.Core.Services
         private readonly string _serverUrl;
         public string? LastError { get; private set; } // dernière erreur de connexion, affichée par le diagnostic
 
+        // Bump when client and server stop understanding each other; the server turns away older clients
+        public const int ProtocolVersion = 1;
+        public bool UpdateRequired { get; private set; }
+
         public event Action<string, string>?                 OnPlayerJoined;
         public event Action<string>?                         OnPlayerLeft;
         public event Action<Dictionary<string, float>>?      OnVolumesUpdated;
@@ -27,7 +31,7 @@ namespace LoLProximityChat.Core.Services
                 await _connection.DisposeAsync();
 
             _connection = new HubConnectionBuilder()
-                .WithUrl($"{_serverUrl}/proximity")
+                .WithUrl($"{_serverUrl}/proximity?v={ProtocolVersion}")
                 .WithAutomaticReconnect(new[] { 0, 2000, 5000, 10000, 30000 }
                     .Select(ms => TimeSpan.FromMilliseconds(ms)).ToArray())
                 .Build();
@@ -42,6 +46,12 @@ namespace LoLProximityChat.Core.Services
                 names => OnExistingPlayers?.Invoke(names));
             _connection.On<Dictionary<string, string>>("DiscordMapping",
                 mapping => OnDiscordMapping?.Invoke(mapping));
+            var connection = _connection;
+            _connection.On("UpdateRequired", () =>
+            {
+                UpdateRequired = true;
+                _ = Task.Run(() => connection.StopAsync()); // not awaited here: StopAsync waits for this handler
+            });
 
             _connection.Reconnected  += async _ =>
             {

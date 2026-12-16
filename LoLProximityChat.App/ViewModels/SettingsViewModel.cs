@@ -41,6 +41,7 @@ namespace LoLProximityChat.App.ViewModels
         }
 
         [ObservableProperty] private string _serverUrl = AppConfig.Load().ServerUrl;
+        public bool CanChangeServer => AppConfig.DevBuild;
         private string _serverStatusKey = "";
         public string ServerStatus => _serverStatusKey == "" ? "" : Loc.T(_serverStatusKey);
         [ObservableProperty] private bool _restoreVolumes = AppConfig.Load().RestoreVolumes;

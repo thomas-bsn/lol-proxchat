@@ -11,7 +11,7 @@ public class FakePlayerArgsTests
     public void Defaults_to_production_server_room_TEST_and_fake_name()
     {
         var a = FakePlayerArgs.Parse(["--discord", "pote"]);
-        Assert.Equal(new FakePlayerArgs("https://lol-proxchat-production.up.railway.app", "TEST", "FakePlayer#TEST", "pote"), a);
+        Assert.Equal(new FakePlayerArgs("http://localhost:5128", "TEST", "FakePlayer#TEST", "pote"), a);
     }
 
     [Theory]
