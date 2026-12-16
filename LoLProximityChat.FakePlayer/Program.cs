@@ -19,10 +19,17 @@ var connection = new HubConnectionBuilder()
     .WithAutomaticReconnect()
     .Build();
 
+var lastVolumes = new Dictionary<string, int>();
 connection.On<Dictionary<string, float>>("VolumesUpdated", volumes =>
 {
+    // ~4.5 updates/s per real player, mostly the same: print a player's volume only when it changes
     foreach (var (player, vol) in volumes)
-        Console.WriteLine($"[VOLUME] {player} -> {vol * 100:F0}%");
+    {
+        var percent = (int)Math.Round(vol * 100);
+        if (lastVolumes.TryGetValue(player, out var last) && last == percent) continue;
+        lastVolumes[player] = percent;
+        Console.WriteLine($"[VOLUME] {player} -> {percent}%");
+    }
 });
 
 connection.On<string, string>("PlayerJoined", (name, discord) =>
@@ -44,13 +51,19 @@ Console.WriteLine("Commandes : R (rapprocher de 500), E (éloigner de 500), M (c
 
 var cts = new CancellationTokenSource();
 
-// Envoie la position toutes les secondes en background
+(float, float)? lastPos = null;
+
+// Envoie la position toutes les secondes en background (affichée seulement quand elle change)
 _ = Task.Run(async () =>
 {
     while (!cts.Token.IsCancellationRequested)
     {
         await connection.InvokeAsync("UpdatePosition", x, y);
-        Console.Write($"\r[POS] ({x:F0}, {y:F0})                    ");
+        if ((x, y) != lastPos)
+        {
+            lastPos = (x, y);
+            Console.WriteLine($"[POS] ({x:F0}, {y:F0})");
+        }
         await Task.Delay(1000, cts.Token);
     }
 }, cts.Token);
