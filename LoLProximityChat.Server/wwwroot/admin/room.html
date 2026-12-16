@@ -71,7 +71,7 @@ function renderLog() {
   if (paused) return;
   const el = $("log");
   const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 30;
-  el.innerHTML = lines.filter((l) => !kind || l.kind === kind || (kind === "JOIN" && l.kind === "LEAVE")).slice(-300)
+  el.innerHTML = lines.filter((l) => !kind || l.kind === kind || (kind === "JOIN" && l.kind === "LEAVE")).slice(-500)
     .map((l) => `<div><span class="time">${new Date(l.time).toLocaleTimeString()}</span> <span class="k-${esc(l.kind)}">${esc(l.kind.padEnd(6))}</span> ${esc(l.text)}</div>`).join("");
   if (atBottom) el.scrollTop = el.scrollHeight;
 }
@@ -91,7 +91,12 @@ async function tick() {
     if (log.length) {
       lastId = log[log.length - 1].id;
       lines.push(...log);
-      if (lines.length > 500) lines.splice(0, lines.length - 500); // the server keeps 500 too
+      // like the server: the last 500 volume lines, and the last 500 other events
+      let volumes = 0, events = 0;
+      for (let i = lines.length - 1; i >= 0; i--) {
+        const n = lines[i].kind === "VOLUME" ? ++volumes : ++events;
+        if (n > 500) lines.splice(i, 1);
+      }
       renderLog();
     }
   } catch (e) {

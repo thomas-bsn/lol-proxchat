@@ -10,6 +10,8 @@ namespace LoLProximityChat.Server.Services
     public class HistoryStore
     {
         public static readonly TimeSpan Kept = TimeSpan.FromDays(30);
+        // A room cut by a redeploy or a dropped connection, that opens again this soon, is the same game going on
+        public static readonly TimeSpan Resumed = TimeSpan.FromSeconds(45);
         private readonly string _connectionString;
         private readonly TimeProvider _time;
 
@@ -52,8 +54,17 @@ namespace LoLProximityChat.Server.Services
             if (room.Code == RoomService.TestRoom || room.Players.Count == 0) return;
             using var connection = Open();
             using var transaction = connection.BeginTransaction();
+            using var previous = connection.CreateCommand();
+            previous.CommandText = "SELECT id FROM games WHERE code = $code AND reason <> 'left' AND ended >= $since ORDER BY ended DESC LIMIT 1";
+            previous.Parameters.AddWithValue("$code", room.Code);
+            previous.Parameters.AddWithValue("$since", (room.Started - Resumed).ToUnixTimeMilliseconds());
+            var resumed = previous.ExecuteScalar() as long?;
+
             using var game = connection.CreateCommand();
-            game.CommandText = "INSERT INTO games (code, started, ended, reason) VALUES ($code, $started, $ended, $reason) RETURNING id";
+            game.CommandText = resumed is null
+                ? "INSERT INTO games (code, started, ended, reason) VALUES ($code, $started, $ended, $reason) RETURNING id"
+                : "UPDATE games SET ended = $ended, reason = $reason WHERE id = $id RETURNING id";
+            game.Parameters.AddWithValue("$id", resumed ?? 0);
             game.Parameters.AddWithValue("$code", room.Code);
             game.Parameters.AddWithValue("$started", room.Started.ToUnixTimeMilliseconds());
             game.Parameters.AddWithValue("$ended", room.Ended.ToUnixTimeMilliseconds());
@@ -61,6 +72,17 @@ namespace LoLProximityChat.Server.Services
             var id = (long)game.ExecuteScalar()!;
             foreach (var p in room.Players)
             {
+                if (resumed != null) // a player back after the cut is already there: refresh what may have arrived since
+                {
+                    using var update = connection.CreateCommand();
+                    update.CommandText = "UPDATE players SET discord = $discord, champion = CASE WHEN $champion = '' THEN champion ELSE $champion END, team = CASE WHEN $team = '' THEN team ELSE $team END WHERE game_id = $id AND riot = $riot";
+                    update.Parameters.AddWithValue("$id", id);
+                    update.Parameters.AddWithValue("$riot", p.Riot);
+                    update.Parameters.AddWithValue("$discord", p.Discord);
+                    update.Parameters.AddWithValue("$champion", p.Champion);
+                    update.Parameters.AddWithValue("$team", p.Team);
+                    if (update.ExecuteNonQuery() > 0) continue;
+                }
                 using var player = connection.CreateCommand();
                 player.CommandText = "INSERT INTO players (game_id, riot, discord, champion, team) VALUES ($id, $riot, $discord, $champion, $team)";
                 player.Parameters.AddWithValue("$id", id);

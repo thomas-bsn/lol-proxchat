@@ -10,7 +10,7 @@
     public class RoomService
     {
         public const string TestRoom = "TEST"; // the test mode's shared room (LoLProximityChat.Core TestMode.Room)
-        public const int LogCapacity = 500;
+        public const int LogCapacity = 500; // per queue: events, and volume lines
 
         private class Player
         {
@@ -29,7 +29,9 @@
             public required DateTimeOffset Started;
             public readonly Dictionary<string, Player> Players = new();
             public readonly Dictionary<string, Player> Seen = new(); // everyone who played in it, for the history
-            public readonly Queue<LogLine> Log = new();
+            // two queues: a full room writes ~90 volume lines a second, they must not push out joins and deaths
+            public readonly Queue<LogLine> Events = new();
+            public readonly Queue<LogLine> Volumes = new();
             public readonly Dictionary<(string, string), DateTimeOffset> LastVolumeLog = new();
         }
 
@@ -224,8 +226,9 @@
 
         private void AppendLocked(Room room, string kind, string text)
         {
-            room.Log.Enqueue(new LogLine(++_nextLogId, _time.GetUtcNow(), kind, text));
-            while (room.Log.Count > LogCapacity) room.Log.Dequeue();
+            var queue = kind == "VOLUME" ? room.Volumes : room.Events;
+            queue.Enqueue(new LogLine(++_nextLogId, _time.GetUtcNow(), kind, text));
+            while (queue.Count > LogCapacity) queue.Dequeue();
         }
 
         // Copies taken under the lock: callers never touch the live dictionaries
@@ -243,7 +246,8 @@
         // null when the room is gone
         public List<LogLine>? GetLog(string code, long after)
         {
-            lock (_lock) return _rooms.TryGetValue(code, out var room) ? room.Log.Where(l => l.Id > after).ToList() : null;
+            lock (_lock) return _rooms.TryGetValue(code, out var room)
+                ? room.Events.Concat(room.Volumes).Where(l => l.Id > after).OrderBy(l => l.Id).ToList() : null;
         }
 
         private static RoomView ViewLocked(string code, Room room) =>

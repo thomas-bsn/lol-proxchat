@@ -106,6 +106,22 @@ public class RoomAdminTests
     }
 
     [Fact]
+    public void Volume_lines_never_push_out_joins_and_deaths()
+    {
+        var time = new ManualTime();
+        var rooms = new RoomService(time);
+        for (var i = 0; i < 10; i++) { rooms.AddPlayer($"c{i}", $"P{i}", "ROOM", $"d{i}"); rooms.UpdatePosition($"c{i}", i * 100, 0); }
+        rooms.SetDead("c0", true);
+        for (var s = 0; s < 20; s++) { rooms.ComputeVolumes("ROOM"); time.Advance(TimeSpan.FromSeconds(1)); } // 90 lines a second
+
+        var log = rooms.GetLog("ROOM", 0)!;
+        Assert.Equal(RoomService.LogCapacity, log.Count(l => l.Kind == "VOLUME"));
+        Assert.Equal(10, log.Count(l => l.Kind == "JOIN"));
+        Assert.Single(log, l => l.Kind == "DEAD");
+        Assert.Equal(log.Select(l => l.Id).Order(), log.Select(l => l.Id)); // in order
+    }
+
+    [Fact]
     public void Last_player_leaving_closes_the_room_with_everyone_who_played()
     {
         var time = new ManualTime();

@@ -105,10 +105,12 @@ namespace LoLProximityChat.Core.Services
         }
 
         // champion: Data Dragon key ("Zed"), team: "ORDER" | "CHAOS"; the server only shows them on /admin
-        public async Task SetChampionAsync(string champion, int skin, string team)
+        // false: not connected, nothing sent
+        public async Task<bool> SetChampionAsync(string champion, int skin, string team)
         {
-            if (_connection is null || _connection.State != HubConnectionState.Connected) return;
+            if (_connection is null || _connection.State != HubConnectionState.Connected) return false;
             await _connection.InvokeAsync("SetChampion", champion, skin, team);
+            return true;
         }
 
         public async Task LeaveGameAsync()

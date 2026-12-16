@@ -71,6 +71,32 @@ public class HistoryStoreTests : IDisposable
     }
 
     [Fact]
+    public void A_game_cut_by_a_restart_and_resumed_stays_one_game()
+    {
+        var store = Store();
+        var start = _time.Now;
+        store.Add(new ClosedRoom("54F81B7B", start, start + TimeSpan.FromMinutes(12), "restart",
+            [new PlayerView("Alice#EUW", "alice", "", 0, "", false, true, start)]));
+        var back = start + TimeSpan.FromMinutes(12.5);
+        store.Add(new ClosedRoom("54F81B7B", back, back + TimeSpan.FromMinutes(20), "left",
+            [new PlayerView("Alice#EUW", "alice", "Zed", 0, "ORDER", false, true, back), new PlayerView("Bob#EUW", "", "Ahri", 0, "CHAOS", false, true, back)]));
+
+        var game = Assert.Single(store.Query(null, 1, 10).games);
+        Assert.Equal((start, back + TimeSpan.FromMinutes(20), "left"), (game.Started, game.Ended, game.Reason));
+        Assert.Equal([new HistoryPlayer("Alice#EUW", "alice", "Zed", "ORDER"), new HistoryPlayer("Bob#EUW", "", "Ahri", "CHAOS")], game.Players);
+    }
+
+    [Fact]
+    public void A_rematch_of_the_same_lobby_is_a_new_game()
+    {
+        var store = Store();
+        store.Add(Game("54F81B7B")); // ended normally ("left")
+        _time.Advance(TimeSpan.FromSeconds(10));
+        store.Add(Game("54F81B7B"));
+        Assert.Equal(2, store.Query(null, 1, 10).total);
+    }
+
+    [Fact]
     public void Stats_count_today_the_week_the_average_length_and_players()
     {
         var store = Store();

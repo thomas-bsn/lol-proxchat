@@ -222,11 +222,9 @@ namespace LoLProximityChat.App.ViewModels
             {
                 var champion = local.RawChampionName[(local.RawChampionName.LastIndexOf('_') + 1)..]; // Data Dragon key
                 var sent = $"{champion}/{local.SkinId}/{local.Team}";
-                if (sent != _sentChampion)
-                {
+                // marked sent only once it went out: while reconnecting, the next poll tries again
+                if (sent != _sentChampion && await _signalR.SetChampionAsync(champion, local.SkinId, local.Team))
                     _sentChampion = sent;
-                    await _signalR.SetChampionAsync(champion, local.SkinId, local.Team);
-                }
             }
 
             if (gameId != null && !_modelLoaded)
