@@ -18,6 +18,7 @@
             public required string Discord;
             public required DateTimeOffset Joined;
             public (float x, float y)? Position; // null tant que le client n'en a pas envoyé
+            public DateTimeOffset PositionAt;
             public bool Dead; // a dead player is heard only by the dead
             public string Champion = ""; // Data Dragon key, e.g. "Zed"
             public int Skin;
@@ -131,7 +132,8 @@
             lock (_lock)
             {
                 if (!_connections.TryGetValue(connectionId, out var key)) return null;
-                _rooms[key.gameId].Players[key.playerName].Position = (x, y);
+                var player = _rooms[key.gameId].Players[key.playerName];
+                (player.Position, player.PositionAt) = ((x, y), _time.GetUtcNow());
                 return key.gameId;
             }
         }
@@ -172,10 +174,11 @@
             lock (_lock)
             {
                 if (!_rooms.TryGetValue(gameId, out var room)) return new();
-                // un joueur sans position reçue n'est pas auditeur, et les autres l'entendent à 0
-                positioned   = room.Players.Where(p => p.Value.Position.HasValue)
+                // un joueur sans position reçue, ou dont la position est périmée, n'est pas auditeur, et les autres l'entendent à 0
+                var fresh    = _time.GetUtcNow() - StalePosition;
+                positioned   = room.Players.Where(p => p.Value.Position.HasValue && p.Value.PositionAt >= fresh)
                                    .ToDictionary(p => p.Key, p => (p.Value.ConnectionId, p.Value.Position!.Value, p.Value.Dead));
-                unpositioned = room.Players.Where(p => !p.Value.Position.HasValue).Select(p => p.Key).ToList();
+                unpositioned = room.Players.Keys.Where(k => !positioned.ContainsKey(k)).ToList();
                 audible      = room.Players.Where(p => p.Value.Discord != "").Select(p => p.Key).ToHashSet();
             }
 
@@ -261,6 +264,10 @@
 
         // Full volume up close (the minimap tracker is off by a few hundred units, two champions side by side must
         // still be at 100 %), then a smooth fade to silence a little past the edge of the screen.
+        // Adapted from LoLProxChat, server/src/volumes.ts STALE_POSITION_MS (commit 3d6c76b): a tracker that lost its
+        // icon stops sending, and an old position would keep its player audible where they no longer are (#54).
+        public static readonly TimeSpan StalePosition = TimeSpan.FromSeconds(5);
+
         public const float FullVolumeRange = 600f, MaxRange = 2200f;
 
         public static float CalculateVolume(float distance)

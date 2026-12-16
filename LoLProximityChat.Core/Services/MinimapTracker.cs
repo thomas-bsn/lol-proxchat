@@ -33,6 +33,10 @@ namespace LoLProximityChat.Core.Services
         public  string Debug { get; private set; } = "no capture yet";
         private (float x, float y)?  _lastPixel;
         private (float x, float y)?  _lastGamePos;
+        private DateTime _seenAt = DateTime.MinValue; // last time the icon was really found, not extrapolated
+        // Adapted from LoLProxChat (server/src/volumes.ts, commit 3d6c76b): past 2 s without seeing the icon, send nothing
+        // rather than a guess, so nobody hears this player where they no longer are (#54)
+        public static readonly TimeSpan LostAfter = TimeSpan.FromSeconds(2);
         private float _velX, _velY;
         private int   _lockedTick;
         private int   _scanFrames;
@@ -93,7 +97,7 @@ namespace LoLProximityChat.Core.Services
         public (float x, float y)? Tick()
         {
             using var bmp = CaptureMinimapBitmap();
-            if (bmp == null) { Debug = $"capture failed · region {_minimapX},{_minimapY} size {_minimapSize}"; return _lastGamePos; }
+            if (bmp == null) { Debug = $"capture failed · region {_minimapX},{_minimapY} size {_minimapSize}"; return SeenRecently(); }
 
             var (pixels, w, h) = LockBitmap(bmp);
 
@@ -124,8 +128,10 @@ namespace LoLProximityChat.Core.Services
             };
 
             if (result.HasValue) _lastGamePos = result;
-            return _lastGamePos;
+            return SeenRecently();
         }
+
+        private (float x, float y)? SeenRecently() => DateTime.UtcNow - _seenAt <= LostAfter ? _lastGamePos : null;
 
         // ── Scanning ───────────────────────────────────────────────────────────
         private (float x, float y)? HandleScanning(
@@ -167,6 +173,7 @@ namespace LoLProximityChat.Core.Services
             State          = TrackingState.Locked;
             var pos        = PixelToGame(b.Cx, b.Cy);
             _lastGamePos   = pos;
+            _seenAt        = DateTime.UtcNow;
             Console.WriteLine($"[Tracker] LOCKED pixel=({b.Cx:F0},{b.Cy:F0}) game=({pos.x:F0},{pos.y:F0})");
             return pos;
         }
@@ -231,6 +238,7 @@ namespace LoLProximityChat.Core.Services
                     _lockedTick++;
                     var rePos = PixelToGame(best.Cx, best.Cy);
                     _lastGamePos = rePos;
+                    _seenAt      = DateTime.UtcNow;
                     return rePos;
                 }
             }
@@ -244,6 +252,7 @@ namespace LoLProximityChat.Core.Services
             _lockedTick  = 0;
             var gamePos  = PixelToGame(best.Cx, best.Cy);
             _lastGamePos = gamePos;
+            _seenAt      = DateTime.UtcNow;
             return gamePos;
         }
 
