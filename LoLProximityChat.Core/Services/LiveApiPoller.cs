@@ -20,6 +20,7 @@ namespace LoLProximityChat.Core.Services
 
         private readonly Func<Task<GameState>> _fetch;
         private readonly int _pollIntervalMs;
+        private readonly Func<bool> _gameRunning;
         private CancellationTokenSource? _cts;
         private bool _wasInGame;
         private int _failures;
@@ -28,9 +29,12 @@ namespace LoLProximityChat.Core.Services
         public event Action?            OnGameStarted;
         public event Action?            OnGameEnded;
 
-        public LiveApiPoller(Func<Task<GameState>>? fetch = null, int pollIntervalMs = 250) // deaths and respawns show within a quarter second
+        public LiveApiPoller(Func<Task<GameState>>? fetch = null, int pollIntervalMs = 250, // deaths and respawns show within a quarter second
+                             Func<bool>? gameRunning = null)
         {
             _fetch = fetch ?? FetchStateAsync;
+            // game closed (end or Alt+F4): no need to wait for the failures, each one takes ~2 s on Windows
+            _gameRunning = gameRunning ?? (() => System.Diagnostics.Process.GetProcessesByName("League of Legends").Length > 0);
             _pollIntervalMs = pollIntervalMs;
         }
 
@@ -55,7 +59,7 @@ namespace LoLProximityChat.Core.Services
                 }
                 catch
                 {
-                    if (_wasInGame && ++_failures >= FailuresBeforeGameEnd)
+                    if (_wasInGame && (++_failures >= FailuresBeforeGameEnd || !_gameRunning()))
                     {
                         _wasInGame = false;
                         OnGameEnded?.Invoke();
