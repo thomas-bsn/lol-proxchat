@@ -157,13 +157,20 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:VoiceMemberCard">
                                 <StackPanel Width="92" Margin="7,0,7,12" Spacing="8">
-                                    <!-- Who has Rift Voice is only known in game (the room is joined on the loading screen) -->
+                                    <!-- Who has Rift Voice open: asked to the server (presence) every 3 s -->
                                     <Border Width="60" Height="60" CornerRadius="30" BorderThickness="3" ClipToBounds="True"
-                                            Background="#2A2E38" BorderBrush="#2A2E38">
+                                            Background="#2A2E38" BorderBrush="#2A2E38" Classes.has="{Binding HasRiftVoice}">
+                                        <Border.Styles>
+                                            <Style Selector="Border.has"><Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/></Style>
+                                        </Border.Styles>
                                         <Image Source="{Binding Avatar}" Stretch="UniformToFill"/>
                                     </Border>
                                     <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="Medium"
                                                HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{l:Tr HasRiftVoice}" FontSize="11" Foreground="{StaticResource AccentBrush}"
+                                               HorizontalAlignment="Center" IsVisible="{Binding HasRiftVoice}"/>
+                                    <TextBlock Text="{l:Tr NeedsRiftVoice}" FontSize="11" Classes="secondary"
+                                               HorizontalAlignment="Center" IsVisible="{Binding !HasRiftVoice}"/>
                                 </StackPanel>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>

@@ -49,7 +49,28 @@ namespace LoLProximityChat.App.ViewModels
         public bool? InVoiceChannel { get; private set; }
         public IReadOnlyCollection<string> VoiceMemberNames => _discord.VoiceMembers.Keys;
         // Discord usernames of the players in our room: they have Rift Voice
-        public IEnumerable<string> RoomDiscordNames => _discordMapping.Values;
+        // Discord users known to have Rift Voice: our room's players, and those online by the server
+        public IEnumerable<string> RoomDiscordNames => _discordMapping.Values.Concat(_onlineDiscordNames);
+        private IReadOnlyList<string> _onlineDiscordNames = [];
+        private string? _sentPresence; // the server forgets it on reconnect: null = send again
+        private DateTime _lastPresencePoll;
+        private bool _pollingPresence;
+
+        // Called every second by the main window: says who we are, and asks which voice members have Rift Voice (every 3 s)
+        public async Task UpdatePresenceAsync()
+        {
+            if (_pollingPresence || !ServerConnected || DateTime.UtcNow - _lastPresencePoll < TimeSpan.FromSeconds(3)) return;
+            _pollingPresence = true;
+            _lastPresencePoll = DateTime.UtcNow;
+            try
+            {
+                if (MyDiscordUsername != _sentPresence && await _signalR.SetDiscordAsync(MyDiscordUsername))
+                    _sentPresence = MyDiscordUsername;
+                var members = VoiceMemberNames.ToList();
+                _onlineDiscordNames = members.Count == 0 ? [] : await _signalR.WhoHasRiftVoiceAsync(members) ?? [];
+            }
+            finally { _pollingPresence = false; }
+        }
 
         // The Discord account of a LoL player, if they are in our voice channel
         public DiscordUser? FindVoiceUser(string lolName)
@@ -121,6 +142,7 @@ namespace LoLProximityChat.App.ViewModels
         {
             _sentDead = null;
             _sentChampion = null;
+            _sentPresence = null;
             if (_currentGameId != "" && _localPlayerName != "")
                 _signalR.JoinGameAsync(_currentGameId, _localPlayerName, MyDiscordUsername).LogErrors("Rejoin");
         }

@@ -13,6 +13,7 @@ builder.Services.AddSignalR();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<RoomService>();
 builder.Services.AddSingleton<ServerStats>();
+builder.Services.AddSingleton<PresenceService>();
 builder.Services.AddSingleton<ResourceMonitor>();
 builder.Services.AddHttpClient();
 

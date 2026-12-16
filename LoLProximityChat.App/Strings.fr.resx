@@ -10,6 +10,8 @@
   <data name="LinkDiscord" xml:space="preserve"><value>Lier Discord</value></data>
   <data name="WaitingTitle" xml:space="preserve"><value>En attente d'une partie personnalisée</value></data>
   <data name="WaitingHint" xml:space="preserve"><value>Lance une partie personnalisée dans League : Rift Voice rejoint sa room dès l'écran de chargement.</value></data>
+  <data name="HasRiftVoice" xml:space="preserve"><value>A Rift Voice</value></data>
+  <data name="NeedsRiftVoice" xml:space="preserve"><value>N'a pas Rift Voice</value></data>
   <data name="Voice" xml:space="preserve"><value>Vocal</value></data>
   <data name="Server" xml:space="preserve"><value>Serveur</value></data>
   <data name="InYourVoiceChannel" xml:space="preserve"><value>DANS TON SALON VOCAL</value></data>

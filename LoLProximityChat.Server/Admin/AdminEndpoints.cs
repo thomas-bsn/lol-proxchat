@@ -27,7 +27,7 @@ namespace LoLProximityChat.Server.Admin
             }
             app.MapGet("/admin", (HttpContext ctx) => Page(ctx, "index.html"));
             app.MapGet("/admin/rooms/{code}", (HttpContext ctx) => Page(ctx, "room.html"));
-            foreach (var (file, type) in new[] { ("admin.css", "text/css; charset=utf-8"), ("admin.js", "text/javascript; charset=utf-8"), ("favicon.ico", "image/x-icon") })
+            foreach (var (file, type) in new[] { ("admin.css", "text/css; charset=utf-8"), ("admin.js", "text/javascript; charset=utf-8"), ("favicon.ico", "image/x-icon"), ("icon.png", "image/png") })
                 app.MapGet($"/admin/{file}", () => Results.File(Path.Combine(app.Environment.WebRootPath, "admin", file), type));
 
             app.MapPost("/admin/login", async (HttpContext ctx) =>
