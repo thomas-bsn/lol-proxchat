@@ -1,14 +1,23 @@
 # Rift Voice server, for a Forgeyard project (also runs as is with `docker compose up`, minus the HTTPS address).
 # Project variables to set in Forgeyard (empty defaults only let the analysis pass: the server refuses to start without them):
 #   DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET (Discord Developer Portal > OAuth2).
+#   ADMIN_USERNAME, ADMIN_PASSWORD: sign-in of the dashboard at /admin (left empty: no dashboard, 404).
 # "Redeploy" pulls the latest image, published by CI on every push to main.
+# The volume keeps the game history; with it a redeploy stops the server a few seconds (players reconnect by themselves).
 services:
   riftvoice:
     image: ghcr.io/thomas-bsn/riftvoice-server:latest
     environment:
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    volumes:
+      - riftvoice-data:/data
     mem_limit: 256m
     restart: unless-stopped
     x-forgeyard:
       expose: { port: 8080 } # https://riftvoice.<domain>: the app's CommunityServerUrl
+
+volumes:
+  riftvoice-data:

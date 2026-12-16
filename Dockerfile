@@ -12,7 +12,10 @@ RUN dotnet publish LoLProximityChat.Server -c Release -a $TARGETARCH --no-restor
 FROM mcr.microsoft.com/dotnet/aspnet:8.0
 WORKDIR /app
 COPY --from=build /app .
-ENV PORT=8080
+# /data: the game history (SQLite) and the admin session keys; mount a volume there to keep them across redeploys
+RUN mkdir /data && chown app:app /data
+ARG APP_VERSION=dev
+ENV PORT=8080 DATA_DIR=/data APP_VERSION=$APP_VERSION
 EXPOSE 8080
 USER app
 ENTRYPOINT ["dotnet", "LoLProximityChat.Server.dll"]

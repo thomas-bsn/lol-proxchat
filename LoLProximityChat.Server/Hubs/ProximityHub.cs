@@ -8,16 +8,18 @@ namespace LoLProximityChat.Server.Hubs
     public class ProximityHub : Hub
     {
         private readonly RoomService _rooms;
+        private readonly ServerStats _stats;
         private readonly ILogger<ProximityHub> _logger;
 
-        public ProximityHub(RoomService rooms, ILogger<ProximityHub> logger)
+        public ProximityHub(RoomService rooms, ServerStats stats, ILogger<ProximityHub> logger)
         {
             _rooms  = rooms;
+            _stats  = stats;
             _logger = logger;
         }
 
         // Older clients (no ?v= or a lower one) get "UpdateRequired" and are dropped
-        public const int MinClientVersion = 2; // 2: clients report their death (SetDead)
+        public const int MinClientVersion = 3; // 2: clients report their death (SetDead); 3: and their champion (SetChampion)
 
         public override async Task OnConnectedAsync()
         {
@@ -28,6 +30,7 @@ namespace LoLProximityChat.Server.Hubs
                 Context.Abort();
                 return;
             }
+            _stats.Connected(Context.ConnectionId);
             await base.OnConnectedAsync();
         }
 
@@ -58,6 +61,7 @@ namespace LoLProximityChat.Server.Hubs
         {
             var gameId = _rooms.UpdatePosition(Context.ConnectionId, x, y);
             if (gameId is null) return; // pas encore rejoint
+            _stats.Positions.Add();
             await SendVolumesAsync(gameId);
         }
 
@@ -67,11 +71,21 @@ namespace LoLProximityChat.Server.Hubs
                 await SendVolumesAsync(gameId);
         }
 
+        // champion: Data Dragon key ("Zed"), team: "ORDER" or "CHAOS"; shown on /admin only
+        public Task SetChampion(string champion, int skin, string team)
+        {
+            champion = champion ?? "";
+            if (champion.Length > 40 || !champion.All(char.IsAsciiLetterOrDigit)) champion = "";
+            _rooms.SetChampion(Context.ConnectionId, champion, Math.Max(0, skin), team is "ORDER" or "CHAOS" ? team : "");
+            return Task.CompletedTask;
+        }
+
         private async Task SendVolumesAsync(string gameId)
         {
             var volumeMap = _rooms.ComputeVolumes(gameId);
             foreach (var (_, (connId, volumes)) in volumeMap)
                 await Clients.Client(connId).SendAsync("VolumesUpdated", volumes);
+            _stats.VolumeMessages.Add(volumeMap.Count);
         }
 
         public async Task LeaveGame()
@@ -84,7 +98,8 @@ namespace LoLProximityChat.Server.Hubs
 
         public override async Task OnDisconnectedAsync(Exception? exception)
         {
-            if (_rooms.RemovePlayer(Context.ConnectionId) is (string gameId, string playerName))
+            _stats.Disconnected(Context.ConnectionId);
+            if (_rooms.RemovePlayer(Context.ConnectionId, "lost") is (string gameId, string playerName))
             {
                 await Clients.Group(gameId).SendAsync("PlayerLeft", playerName);
                 _logger.LogInformation("[DISCONNECT] {Player} ← room {GameId}", playerName, gameId);

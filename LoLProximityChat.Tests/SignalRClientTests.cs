@@ -17,6 +17,7 @@ public class SignalRClientTests
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddSignalR();
         builder.Services.AddSingleton<RoomService>();
+        builder.Services.AddSingleton<ServerStats>();
         await using var app = builder.Build();
         app.MapHub<ProximityHub>("/proximity");
         await app.StartAsync();
@@ -42,6 +43,7 @@ public class SignalRClientTests
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddSignalR();
         builder.Services.AddSingleton<RoomService>();
+        builder.Services.AddSingleton<ServerStats>();
         await using var app = builder.Build();
         app.MapHub<ProximityHub>("/proximity");
         await app.StartAsync();
@@ -54,10 +56,20 @@ public class SignalRClientTests
         await old.StartAsync();
         await told.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
+        // protocol 2: no SetChampion
+        await using var v2 = new HubConnectionBuilder().WithUrl($"{url}/proximity?v=2").Build();
+        var toldV2 = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        v2.On("UpdateRequired", () => toldV2.TrySetResult());
+        await v2.StartAsync();
+        await toldV2.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
         await using var current = new SignalRClient(url);
         await current.ConnectAsync();
         await current.JoinGameAsync("ROOM", "Alice", "alice_dc"); // throws if the server dropped us
+        await current.SetChampionAsync("Zed", 29, "ORDER");
         Assert.False(current.UpdateRequired);
+        var alice = app.Services.GetRequiredService<RoomService>().GetRoom("ROOM")!.Players.Single();
+        Assert.Equal(("Zed", 29, "ORDER"), (alice.Champion, alice.Skin, alice.Team));
     }
 
     [Fact]
@@ -67,6 +79,7 @@ public class SignalRClientTests
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddSignalR();
         builder.Services.AddSingleton<RoomService>();
+        builder.Services.AddSingleton<ServerStats>();
         await using var app = builder.Build();
         app.MapHub<ProximityHub>("/proximity");
         await app.StartAsync();

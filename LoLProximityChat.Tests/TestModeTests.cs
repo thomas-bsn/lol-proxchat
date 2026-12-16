@@ -17,6 +17,7 @@ public class TestModeTests
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddSignalR();
         builder.Services.AddSingleton<RoomService>();
+        builder.Services.AddSingleton<ServerStats>();
         await using var app = builder.Build();
         app.MapHub<ProximityHub>("/proximity");
         await app.StartAsync();

@@ -26,7 +26,8 @@ namespace LoLProximityChat.App.ViewModels
         public event Action? DiscordLinkChanged;
 
         private string _currentGameId = "";
-        private bool _inLobbyRoom;  // room joined from the custom lobby, before the game loads
+        private bool _joinedAtLoading;  // room joined on the loading screen, before League's live API answers
+        private (string Id, string LocalName)? _lobbyRoom; // the custom lobby's room, joined once the game starts
         private bool _modelLoaded;
         private string _localPlayerName = "";
         public string LocalPlayerName => _localPlayerName;
@@ -114,10 +115,12 @@ namespace LoLProximityChat.App.ViewModels
         }
 
         private bool? _sentDead; // the server forgets it on (re)join: null = send again
+        private string? _sentChampion; // same
 
         private void Rejoin()
         {
             _sentDead = null;
+            _sentChampion = null;
             if (_currentGameId != "" && _localPlayerName != "")
                 _signalR.JoinGameAsync(_currentGameId, _localPlayerName, MyDiscordUsername).LogErrors("Rejoin");
         }
@@ -176,11 +179,11 @@ namespace LoLProximityChat.App.ViewModels
 
         public async Task StartTestModeAsync()
         {
-            if (_testCts != null || (_currentGameId != "" && !_inLobbyRoom)) return;
+            if (_testCts != null || (_currentGameId != "" && !_joinedAtLoading)) return;
             await EnsureConnectedAsync();
-            if (_testCts != null || (_currentGameId != "" && !_inLobbyRoom)) return; // a real game may have been joined meanwhile
+            if (_testCts != null || (_currentGameId != "" && !_joinedAtLoading)) return; // a real game may have been joined meanwhile
 
-            _inLobbyRoom = false; // joining TEST leaves the lobby room (server side)
+            _joinedAtLoading = false;
             _localPlayerName = MyDiscordUsername != "" ? MyDiscordUsername : Environment.UserName;
             _currentGameId = TestMode.Room;
             _testCts = new CancellationTokenSource();
@@ -202,16 +205,26 @@ namespace LoLProximityChat.App.ViewModels
         {
             await EnsureConnectedAsync();
 
-            // Usually the lobby room already: then nothing to join
+            // Usually joined on the loading screen already: then nothing to join
             var gameId = GameRoom.TryGetGameId(state.Players, state.LocalPlayerName);
             if (gameId != null && gameId != _currentGameId)
                 await JoinRoomAsync(gameId, state.LocalPlayerName);
-            if (gameId != null) _inLobbyRoom = false;
+            if (gameId != null) _joinedAtLoading = false;
 
             if (_currentGameId != "" && state.LocalPlayer is { } me && me.IsDead != _sentDead)
             {
                 _sentDead = me.IsDead;
                 await _signalR.SetDeadAsync(me.IsDead);
+            }
+
+            // joined on the loading screen, before the live API knew the champion: send it now
+            if (_currentGameId != "" && state.LocalPlayer is { } local)
+            {
+                var champion = local.RawChampionName[(local.RawChampionName.LastIndexOf('_') + 1)..]; // Data Dragon key
+                var sent = $"{champion}/{local.SkinId}/{local.Team}";
+                // marked sent only once it went out: while reconnecting, the next poll tries again
+                if (sent != _sentChampion && await _signalR.SetChampionAsync(champion, local.SkinId, local.Team))
+                    _sentChampion = sent;
             }
 
             if (gameId != null && !_modelLoaded)
@@ -233,23 +246,37 @@ namespace LoLProximityChat.App.ViewModels
             }
         }
 
-        // Called every LCU poll while no game runs. null = no custom lobby.
+        // Called every LCU poll until League's live API answers. null = no custom lobby.
+        // Rift Voice is active in game only: the lobby's room is joined when the game process starts
+        // (loading screen) and left when it closes; the live API then gives the same room.
         public async Task OnLobbyAsync(LobbyState? lobby)
         {
-            if (IsTestMode || (_currentGameId != "" && !_inLobbyRoom)) return;
-            await EnsureConnectedAsync();
+            if (IsTestMode || (_currentGameId != "" && !_joinedAtLoading)) return;
 
-            var gameId = lobby is null ? null : GameRoom.FromLobby(lobby.Members);
-            if (gameId == null)
+            var gameRunning = LeagueGameRunning();
+            if (lobby != null && GameRoom.FromLobby(lobby.Members) is { } id)
+                _lobbyRoom = (id, lobby.LocalName);
+            else if (!gameRunning)
+                _lobbyRoom = null; // the lobby itself is gone while the game runs: keep its room until then
+
+            if (!gameRunning)
             {
-                if (_inLobbyRoom) await OnGameEndedAsync(); // left the lobby
+                if (_joinedAtLoading) await OnGameEndedAsync(); // closed before the live API answered
                 return;
             }
-            if (gameId != _currentGameId)
+            if (_lobbyRoom is { } room && room.Id != _currentGameId)
             {
-                await JoinRoomAsync(gameId, lobby!.LocalName);
-                _inLobbyRoom = true;
+                await EnsureConnectedAsync();
+                await JoinRoomAsync(room.Id, room.LocalName);
+                _joinedAtLoading = true;
             }
+        }
+
+        private static bool LeagueGameRunning()
+        {
+            var processes = System.Diagnostics.Process.GetProcessesByName("League of Legends");
+            foreach (var p in processes) p.Dispose();
+            return processes.Length > 0;
         }
 
         private async Task JoinRoomAsync(string gameId, string localName)
@@ -257,6 +284,7 @@ namespace LoLProximityChat.App.ViewModels
             _localPlayerName = localName;
             _currentGameId = gameId;
             _sentDead = null;
+            _sentChampion = null;
             Console.WriteLine($"[JOIN] room {gameId}");
             Dispatcher.UIThread.Post(RoomPlayers.Clear); // the server sends ExistingPlayers for the new room
             await _signalR.JoinGameAsync(_currentGameId, _localPlayerName, MyDiscordUsername);
@@ -296,7 +324,7 @@ namespace LoLProximityChat.App.ViewModels
             await StopTestModeAsync(); // otherwise the test loop keeps sending positions to TEST
             _isConnected = false;
             _currentGameId = "";
-            _inLobbyRoom = false;
+            _joinedAtLoading = false;
             _modelLoaded = false;
             _localPlayerName = "";
             await _trackerLoop.StopAsync();
@@ -317,7 +345,7 @@ namespace LoLProximityChat.App.ViewModels
 
             _currentGameId = "";
             _localPlayerName = "";
-            _inLobbyRoom = false;
+            _joinedAtLoading = false;
             _modelLoaded = false;
             _discordMapping = new();
             _tracker.Reset();

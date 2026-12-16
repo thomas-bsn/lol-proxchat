@@ -9,7 +9,7 @@ namespace LoLProximityChat.Core.Services
         public string? LastError { get; private set; } // dernière erreur de connexion, affichée par le diagnostic
 
         // Bump when client and server stop understanding each other; the server turns away older clients
-        public const int ProtocolVersion = 2;
+        public const int ProtocolVersion = 3;
         public bool UpdateRequired { get; private set; }
 
         public event Action<string, string>?                 OnPlayerJoined;
@@ -102,6 +102,15 @@ namespace LoLProximityChat.Core.Services
         {
             if (_connection is null || _connection.State != HubConnectionState.Connected) return;
             await _connection.InvokeAsync("SetDead", dead);
+        }
+
+        // champion: Data Dragon key ("Zed"), team: "ORDER" | "CHAOS"; the server only shows them on /admin
+        // false: not connected, nothing sent
+        public async Task<bool> SetChampionAsync(string champion, int skin, string team)
+        {
+            if (_connection is null || _connection.State != HubConnectionState.Connected) return false;
+            await _connection.InvokeAsync("SetChampion", champion, skin, team);
+            return true;
         }
 
         public async Task LeaveGameAsync()

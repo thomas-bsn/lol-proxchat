@@ -50,14 +50,27 @@ Discord must be running when the client connects; it shows an authorization prom
 | `DISCORD_CLIENT_ID` | — | Discord application client ID |
 | `DISCORD_CLIENT_SECRET` | — | Discord application client secret |
 | `DISCORD_REDIRECT_URI` | `http://localhost` | Must match a redirect declared in the portal |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | — | Sign-in of the dashboard at `/admin`; without both, `/admin` answers 404 |
+| `DATA_DIR` | `/data` in the image | Game history (`riftvoice.db`, SQLite, kept 30 days) and admin session keys |
+| `APP_VERSION` | set by CI | Shown on the dashboard (`sha-<commit>`) |
 
 The Discord values can also come from configuration keys `Discord:ClientId`, `Discord:ClientSecret` and `Discord:RedirectUri`; environment variables take precedence. The server refuses to start if the client ID or secret is missing.
 
-Run the server locally (`dotnet run` in `LoLProximityChat.Server`) or deploy it to any host that sets `PORT`, such as Railway.
+Run the server locally (`dotnet run` in `LoLProximityChat.Server`), or with the image `ghcr.io/thomas-bsn/riftvoice-server:latest` that CI publishes on every push to `main` (`docker-compose.yml`, port 8080, a volume on `/data`).
+
+### Admin dashboard
+
+`https://<server>/admin`, after signing in with `ADMIN_USERNAME` / `ADMIN_PASSWORD`:
+
+- **Live**: server health (connections, messages per second, protocol, version, uptime), CPU and memory of the server and the machine (amber at 70 %, red at 90 %), the rooms newest first with their players by team, and a search by Riot ID, Discord name or champion.
+- **A room** opens in its own window: both teams (champion, Discord, alive or dead) and its live log, with joins, deaths and every volume computed. The log shows distances, so it never leaves `/admin`.
+- **History**: the games of the last 30 days, with a search.
+
+Lists show 5, 10, 25 or 50 per page. Player coordinates are never shown.
 
 ### Client server URL
 
-The client connects to `AppConfig.ServerUrl`, default `https://lol-proxchat-production.up.railway.app`. To use your own server, open **🎙 Audio**, change **Serveur → URL** (e.g. `http://localhost:5128`), click **Sauvegarder** and restart the app.
+The Release build always connects to `https://riftvoice.thomas-forge.dev`. The Debug build defaults to `http://localhost:5128` and lets you change the server in its settings.
 
 Settings are stored in `%APPDATA%\LoLProximityChat\config.json` (`ServerUrl`, `MyDiscordUsername`, `DiscordClientId`, minimap calibration). The file is created on the first save; edit `DiscordClientId` there by hand.
 
@@ -74,12 +87,14 @@ dotnet run -- --discord <their Discord username>
 
 | Option | Default |
 |---|---|
-| `--server <url>` | `https://lol-proxchat-production.up.railway.app` |
+| `--server <url>` | `http://localhost:5128` |
 | `--room <id>` | `TEST` |
 | `--name <LoL name>` | `FakePlayer#TEST` |
 | `--discord <Discord username>` | empty |
+| `--champion <Data Dragon key>` | `Garen` |
+| `--team ORDER\|CHAOS` | `CHAOS` |
 
-It starts at (7227, 7400), next to the test-mode position. Keys: `R` / `E` move 500 units closer to / farther from the test-mode position, `M` back to the center, `F` far away (out of range), `Q` quit. Volumes received from the server are printed.
+It starts at (7227, 7400), next to the test-mode position. Keys: `R` / `E` move 500 units closer to / farther from the test-mode position, `M` back to the center, `F` far away (out of range), `D` dead / alive, `Q` quit. Volumes received from the server are printed.
 
 To hear a volume change, `--discord` must be the username of someone in your current Discord voice channel, and both sides must use the same `--server` and room. Volume falls linearly to 0 at 3500 units.
 
