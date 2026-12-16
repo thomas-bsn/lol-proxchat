@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet build LoLProximityChat.sln -c Release
+      - run: dotnet test LoLProximityChat.Tests -c Release --no-build
+
+  # Every commit on main becomes a GitHub release with RiftVoice.exe: the community build
+  # (Release = NAS server, no test mode), self-contained so players install nothing.
+  release:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    concurrency: release # two quick pushes never publish out of order
+    env:
+      VERSION: 0.2.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Publish RiftVoice.exe
+        run: >
+          dotnet publish LoLProximityChat.App -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeAllContentForSelfExtract=true -p:EnableCompressionInSingleFile=true
+          -p:Version=${{ env.VERSION }} -o publish
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "v${{ env.VERSION }}" publish/RiftVoice.exe
+          --target "${{ github.sha }}" --title "Rift Voice ${{ env.VERSION }}" --generate-notes
