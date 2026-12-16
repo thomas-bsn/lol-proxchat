@@ -330,7 +330,7 @@ namespace LoLProximityChat.App.ViewModels
                 .Where(p => (p.Team == myTeam) == mine)
                 // Talking on allies only: on an enemy it would reveal a player hidden in the fog of war
                 .Select(p => new PlayerCard(p.ChampionName, p.Name, p.IsDead, p.IsLocalPlayer,
-                    Art(CardArt.SplashUrls(p.RawChampionName, p.SkinId)),
+                    Art(CardArt.SplashUrls(p.RawChampionName, ArtSkin(p))),
                     Session.FindVoiceUser(p.Name) is { } user ? Art([CardArt.AvatarUrl(user)]) : null,
                     mine && Session.IsTalking(p.Name)))
                 .ToList();
@@ -363,6 +363,16 @@ namespace LoLProximityChat.App.ViewModels
                 _artBitmaps[path] = bitmap;
             }
             return bitmap;
+        }
+
+        // Skin whose art a card shows: a chroma's parent skin. Until Data Dragon answers, the played skin (or base).
+        private readonly Dictionary<(string, int), Task<int>> _artSkins = new();
+        private int ArtSkin(PlayerInfo p)
+        {
+            if (p.SkinId == 0) return 0;
+            if (!_artSkins.TryGetValue((p.RawChampionName, p.SkinId), out var skin))
+                _artSkins[(p.RawChampionName, p.SkinId)] = skin = CardArt.ArtSkinNumAsync(p.RawChampionName, p.SkinId, ArtHttp);
+            return skin.IsCompletedSuccessfully ? skin.Result : p.SkinId;
         }
 
         private static async Task<string?> FetchLaterAsync(IReadOnlyList<string> urls)

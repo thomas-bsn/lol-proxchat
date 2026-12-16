@@ -17,6 +17,28 @@ public class CardArtTests
             CardArt.SplashUrls("game_character_displayname_MonkeyKing", 7));
     }
 
+    // Data Dragon's champion/Zed.json (trimmed): chromas are numbered among the skins
+    private const string ZedJson = """
+        { "data": { "Zed": { "skins": [
+            { "num": 0, "name": "default" },
+            { "num": 13, "name": "Galaxy Slayer Zed", "chromas": true },
+            { "num": 29, "name": "Galaxy Slayer Zed (Merc)", "chromas": false },
+            { "num": 30, "name": "Prestige PROJECT: Zed", "chromas": false }
+        ] } } }
+        """;
+
+    [Fact]
+    public void A_chroma_shows_its_parent_skin_art()
+        => Assert.Equal(13, CardArt.ArtSkinNum(ZedJson, 29));
+
+    [Fact]
+    public void A_skin_shows_its_own_art()
+        => Assert.Equal(30, CardArt.ArtSkinNum(ZedJson, 30));
+
+    [Fact]
+    public void A_skin_missing_from_data_dragon_keeps_its_number()
+        => Assert.Equal(99, CardArt.ArtSkinNum(ZedJson, 99));
+
     [Fact]
     public void Base_skin_has_a_single_splash_url()
     {
