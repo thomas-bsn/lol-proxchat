@@ -9,6 +9,32 @@ permissions:
   contents: read
 
 jobs:
+  # What a push to main changed: the app (release), the server (image), or both.
+  # Tests always run; a push that touches neither (docs, tests, FakePlayer) publishes nothing.
+  changes:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      client: ${{ steps.diff.outputs.client }}
+      server: ${{ steps.diff.outputs.server }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # first push or rewritten history: no usable "before", publish both
+          if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo "client=true" >> "$GITHUB_OUTPUT"; echo "server=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          files=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
+          echo "$files"
+          match() { echo "$files" | grep -qE "$1" && echo true || echo false; }
+          echo "client=$(match '^(LoLProximityChat\.App|LoLProximityChat\.Core)/|^global\.json$')" >> "$GITHUB_OUTPUT"
+          echo "server=$(match '^LoLProximityChat\.Server/|^Dockerfile$|^\.dockerignore$|^global\.json$')" >> "$GITHUB_OUTPUT"
+
   test:
     runs-on: ubuntu-latest
     steps:
@@ -19,11 +45,11 @@ jobs:
       - run: dotnet build LoLProximityChat.sln -c Release
       - run: dotnet test LoLProximityChat.Tests -c Release --no-build
 
-  # Every commit on main becomes a GitHub release with RiftVoice.exe: the community build
+  # A push to main that changes the app becomes a GitHub release with RiftVoice.exe: the community build
   # (Release = NAS server, no test mode), self-contained so players install nothing.
   release:
-    needs: test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, changes]
+    if: needs.changes.outputs.client == 'true'
     runs-on: windows-latest
     permissions:
       contents: write
@@ -47,10 +73,10 @@ jobs:
           gh release create "v${{ env.VERSION }}" publish/RiftVoice.exe
           --target "${{ github.sha }}" --title "Rift Voice ${{ env.VERSION }}" --generate-notes
 
-  # Every commit on main also publishes the server image, deployed by Forgeyard (docker-compose.yml) on "Redeploy".
+  # A push to main that changes the server publishes its image, deployed by Forgeyard (docker-compose.yml) on "Redeploy".
   image:
-    needs: test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, changes]
+    if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
