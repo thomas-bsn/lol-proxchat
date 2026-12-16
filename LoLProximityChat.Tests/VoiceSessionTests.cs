@@ -33,14 +33,15 @@ public class VoiceSessionTests : IAsyncLifetime
         await _app.DisposeAsync();
     }
 
-    private async Task<(SignalRClient signalR, VoiceSession voice)> Join(string name, float x)
+    private async Task<(SignalRClient signalR, VoiceSession voice)> Join(string name, float x,
+        Func<SignalRClient, Func<Task<IReadOnlyList<IceServer>>>>? ice = null)
     {
         var signalR = new SignalRClient(_app.Urls.First());
-        var voice = new VoiceSession(signalR, () => Task.FromResult<IReadOnlyList<IceServer>>([])); // host candidates only
+        var voice = new VoiceSession(signalR, ice?.Invoke(signalR) ?? (() => Task.FromResult<IReadOnlyList<IceServer>>([]))); // host candidates only
         _owned.Add(voice);
         _owned.Add(signalR);
         await signalR.ConnectAsync();
-        await voice.JoinAsync(name);
+        voice.Join(name);
         await signalR.JoinGameAsync("ROOM", name, "");
         await signalR.UpdatePositionAsync(x, 0);
         return (signalR, voice);
@@ -88,10 +89,29 @@ public class VoiceSessionTests : IAsyncLifetime
         Assert.True(await Loudest(alice, bob, TimeSpan.FromSeconds(4)) > 0.2f);
 
         // what the app does when Bob's network comes back: the server sees him join again
-        await bob.JoinAsync("Bob");
+        bob.Join("Bob");
         await bobSignalR.JoinGameAsync("ROOM", "Bob", "");
         await bobSignalR.UpdatePositionAsync(0, 0);
 
         Assert.True(await Loudest(alice, bob, TimeSpan.FromSeconds(4)) > 0.2f, "Bob should hear Alice again");
+    }
+
+    [Fact]
+    public async Task The_ice_servers_are_asked_once_in_the_room_where_the_server_gives_them()
+    {
+        List<IceServer>? fromServer = null;
+        var asked = 0;
+        Func<Task<IReadOnlyList<IceServer>>> FromServer(SignalRClient s) => async () =>
+        {
+            asked++;
+            fromServer = await s.GetIceServersAsync(); // null outside a room (#44)
+            return [];
+        };
+        var (_, alice) = await Join("Alice", 0, FromServer);
+        var (_, bob) = await Join("Bob", 0);
+
+        Assert.True(await Loudest(alice, bob, TimeSpan.FromSeconds(4)) > 0.2f);
+        Assert.NotNull(fromServer);
+        Assert.Equal(1, asked); // once per room, not per call
     }
 }

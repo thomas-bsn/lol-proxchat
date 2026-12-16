@@ -4,8 +4,6 @@ using LoLProximityChat.Core.Services;
 
 namespace LoLProximityChat.Core.Voice;
 
-public record IceServer(string Urls, string? Username = null, string? Credential = null);
-
 // The room's voice (#45): one WebRTC peer per other player, each heard at the volume the server computes.
 // Audio devices stay outside (WindowsAudio): they push the mic in SendMic and pull the speakers from ReadMix,
 // both 48 kHz mono float. No Windows dependency: tested on Linux.
@@ -13,13 +11,12 @@ public sealed class VoiceSession : IAsyncDisposable
 {
     const int Frame = 960; // 20 ms at 48 kHz
 
-    // The single source of ICE servers. #44 plugs the server's TURN credentials here.
-    public static Task<IReadOnlyList<IceServer>> DefaultIceServers() =>
-        Task.FromResult<IReadOnlyList<IceServer>>([new IceServer("stun:stun.l.google.com:19302")]);
+    static readonly IReadOnlyList<IceServer> Stun = [new IceServer(["stun:stun.l.google.com:19302"], null, null)];
 
     readonly Func<Task<IReadOnlyList<IceServer>>> _iceServers;
     readonly VoiceRoom _room;
-    IReadOnlyList<IceServer> _ice = [];
+    readonly object _iceLock = new();
+    Task<IReadOnlyList<IceServer>>? _ice; // asked once per room, by its first call
 
     readonly IOpusEncoder _encoder = OpusCodecFactory.CreateEncoder(48000, 1, OpusApplication.OPUS_APPLICATION_VOIP);
     readonly float[] _frame = new float[Frame];
@@ -27,11 +24,13 @@ public sealed class VoiceSession : IAsyncDisposable
     int _framed;
     float[] _mixTemp = [];
 
+    // iceServers: the single source of ICE servers, asked once the player is in its room.
+    // Default: the server's STUN + TURN with fresh credentials (#44), STUN only if it gives none.
     public VoiceSession(SignalRClient signalR, Func<Task<IReadOnlyList<IceServer>>>? iceServers = null)
     {
-        _iceServers = iceServers ?? DefaultIceServers;
+        _iceServers = iceServers ?? (async () => await signalR.GetIceServersAsync() is { Count: > 0 } servers ? servers : Stun);
         _encoder.Bitrate = 32000;
-        _room = new VoiceRoom(_ => new RtcVoicePeer(_ice), signalR.SendSignalAsync);
+        _room = new VoiceRoom(_ => new RtcVoicePeer(IceServersAsync), signalR.SendSignalAsync);
 
         signalR.OnExistingPlayers += names =>
         {
@@ -43,12 +42,27 @@ public sealed class VoiceSession : IAsyncDisposable
         signalR.OnVolumesUpdated += _room.SetVolumes;
     }
 
-    // Before SignalRClient.JoinGameAsync (its ExistingPlayers start the calls). ICE servers are fetched per room.
-    public async Task JoinAsync(string me)
+    // Before SignalRClient.JoinGameAsync: its ExistingPlayers start the calls
+    public void Join(string me)
     {
-        _room.Leave();
-        _ice = await _iceServers();
         _room.Join(me);
+        lock (_iceLock) _ice = null;
+    }
+
+    Task<IReadOnlyList<IceServer>> IceServersAsync()
+    {
+        lock (_iceLock) return _ice ??= FetchIceServersAsync();
+    }
+
+    async Task<IReadOnlyList<IceServer>> FetchIceServersAsync()
+    {
+        // shortcut: a failed fetch gives STUN only for the whole room; ask again per call if strict NATs suffer from it
+        try { return await _iceServers(); }
+        catch (Exception e)
+        {
+            Console.WriteLine($"[Voice] ICE servers: {e.Message}");
+            return Stun;
+        }
     }
 
     public void Leave() => _room.Leave();

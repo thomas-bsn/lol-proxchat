@@ -156,7 +156,7 @@ namespace LoLProximityChat.App.ViewModels
         // Before every JoinGame: the server answers it with ExistingPlayers, which start the calls. Mic always open (#47 adds push-to-talk).
         private async Task StartVoiceAsync(string localName)
         {
-            await _voice.JoinAsync(localName);
+            _voice.Join(localName);
             if (_audio != null) return;
             // off the UI thread: WASAPI objects made on an STA thread can't be used by NAudio's audio threads
             var audio = await Task.Run(() => new WindowsAudio(_voice));
