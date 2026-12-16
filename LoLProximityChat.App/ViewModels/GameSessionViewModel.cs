@@ -26,7 +26,8 @@ namespace LoLProximityChat.App.ViewModels
         public event Action? DiscordLinkChanged;
 
         private string _currentGameId = "";
-        private bool _inLobbyRoom;  // room joined from the custom lobby, before the game loads
+        private bool _joinedAtLoading;  // room joined on the loading screen, before League's live API answers
+        private (string Id, string LocalName)? _lobbyRoom; // the custom lobby's room, joined once the game starts
         private bool _modelLoaded;
         private string _localPlayerName = "";
         public string LocalPlayerName => _localPlayerName;
@@ -176,11 +177,11 @@ namespace LoLProximityChat.App.ViewModels
 
         public async Task StartTestModeAsync()
         {
-            if (_testCts != null || (_currentGameId != "" && !_inLobbyRoom)) return;
+            if (_testCts != null || (_currentGameId != "" && !_joinedAtLoading)) return;
             await EnsureConnectedAsync();
-            if (_testCts != null || (_currentGameId != "" && !_inLobbyRoom)) return; // a real game may have been joined meanwhile
+            if (_testCts != null || (_currentGameId != "" && !_joinedAtLoading)) return; // a real game may have been joined meanwhile
 
-            _inLobbyRoom = false; // joining TEST leaves the lobby room (server side)
+            _joinedAtLoading = false;
             _localPlayerName = MyDiscordUsername != "" ? MyDiscordUsername : Environment.UserName;
             _currentGameId = TestMode.Room;
             _testCts = new CancellationTokenSource();
@@ -202,11 +203,11 @@ namespace LoLProximityChat.App.ViewModels
         {
             await EnsureConnectedAsync();
 
-            // Usually the lobby room already: then nothing to join
+            // Usually joined on the loading screen already: then nothing to join
             var gameId = GameRoom.TryGetGameId(state.Players, state.LocalPlayerName);
             if (gameId != null && gameId != _currentGameId)
                 await JoinRoomAsync(gameId, state.LocalPlayerName);
-            if (gameId != null) _inLobbyRoom = false;
+            if (gameId != null) _joinedAtLoading = false;
 
             if (_currentGameId != "" && state.LocalPlayer is { } me && me.IsDead != _sentDead)
             {
@@ -233,23 +234,37 @@ namespace LoLProximityChat.App.ViewModels
             }
         }
 
-        // Called every LCU poll while no game runs. null = no custom lobby.
+        // Called every LCU poll until League's live API answers. null = no custom lobby.
+        // Rift Voice is active in game only: the lobby's room is joined when the game process starts
+        // (loading screen) and left when it closes; the live API then gives the same room.
         public async Task OnLobbyAsync(LobbyState? lobby)
         {
-            if (IsTestMode || (_currentGameId != "" && !_inLobbyRoom)) return;
-            await EnsureConnectedAsync();
+            if (IsTestMode || (_currentGameId != "" && !_joinedAtLoading)) return;
 
-            var gameId = lobby is null ? null : GameRoom.FromLobby(lobby.Members);
-            if (gameId == null)
+            var gameRunning = LeagueGameRunning();
+            if (lobby != null && GameRoom.FromLobby(lobby.Members) is { } id)
+                _lobbyRoom = (id, lobby.LocalName);
+            else if (!gameRunning)
+                _lobbyRoom = null; // the lobby itself is gone while the game runs: keep its room until then
+
+            if (!gameRunning)
             {
-                if (_inLobbyRoom) await OnGameEndedAsync(); // left the lobby
+                if (_joinedAtLoading) await OnGameEndedAsync(); // closed before the live API answered
                 return;
             }
-            if (gameId != _currentGameId)
+            if (_lobbyRoom is { } room && room.Id != _currentGameId)
             {
-                await JoinRoomAsync(gameId, lobby!.LocalName);
-                _inLobbyRoom = true;
+                await EnsureConnectedAsync();
+                await JoinRoomAsync(room.Id, room.LocalName);
+                _joinedAtLoading = true;
             }
+        }
+
+        private static bool LeagueGameRunning()
+        {
+            var processes = System.Diagnostics.Process.GetProcessesByName("League of Legends");
+            foreach (var p in processes) p.Dispose();
+            return processes.Length > 0;
         }
 
         private async Task JoinRoomAsync(string gameId, string localName)
@@ -296,7 +311,7 @@ namespace LoLProximityChat.App.ViewModels
             await StopTestModeAsync(); // otherwise the test loop keeps sending positions to TEST
             _isConnected = false;
             _currentGameId = "";
-            _inLobbyRoom = false;
+            _joinedAtLoading = false;
             _modelLoaded = false;
             _localPlayerName = "";
             await _trackerLoop.StopAsync();
@@ -317,7 +332,7 @@ namespace LoLProximityChat.App.ViewModels
 
             _currentGameId = "";
             _localPlayerName = "";
-            _inLobbyRoom = false;
+            _joinedAtLoading = false;
             _modelLoaded = false;
             _discordMapping = new();
             _tracker.Reset();
