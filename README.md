@@ -53,10 +53,24 @@ Discord must be running when the client connects; it shows an authorization prom
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | — | Sign-in of the dashboard at `/admin`; without both, `/admin` answers 404 |
 | `DATA_DIR` | `/data` in the image | Game history (`riftvoice.db`, SQLite, kept 30 days) and admin session keys |
 | `APP_VERSION` | set by CI | Shown on the dashboard (`sha-<commit>`) |
+| `TURN_SECRET` | — | Secret shared with coturn (`static-auth-secret`); without it the voice gets STUN only |
+| `TURN_URLS` | — | Comma-separated TURN addresses given to players, e.g. `turn:host:3478?transport=udp,turn:host:3478?transport=tcp` |
 
 The Discord values can also come from configuration keys `Discord:ClientId`, `Discord:ClientSecret` and `Discord:RedirectUri`; environment variables take precedence. The server refuses to start if the client ID or secret is missing.
 
 Run the server locally (`dotnet run` in `LoLProximityChat.Server`), or with the image `ghcr.io/thomas-bsn/riftvoice-server:latest` that CI publishes on every push to `main` (`docker-compose.yml`, port 8080, a volume on `/data`).
+
+### TURN relay (strict NATs)
+
+Players talk peer to peer; when a strict NAT (often 4G/5G) blocks that, their audio goes through a coturn relay on the box. The server gives each player in a room temporary TURN credentials, valid one day (coturn `use-auth-secret`, the scheme of LoLProxChat's `server/src/turn.ts`).
+
+On Forgeyard, `docker-compose.yml` already has a `coturn` service next to the server:
+
+1. Set the project variables `TURN_SECRET` (e.g. `openssl rand -hex 32`) and `TURN_HOST` (the box's public name or IP, not behind Cloudflare's proxy: TURN is not HTTP).
+2. On the router, forward to the box: **3478 UDP and TCP**, and **49160-49200 UDP** (relayed audio).
+3. Redeploy. coturn runs on the host network and announces the box's public IP by itself.
+
+The dashboard does not show relayed traffic: it goes through coturn, not the server.
 
 ### Admin dashboard
 

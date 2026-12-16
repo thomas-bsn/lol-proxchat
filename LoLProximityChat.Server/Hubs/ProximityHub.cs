@@ -12,9 +12,12 @@ namespace LoLProximityChat.Server.Hubs
         private readonly ServerStats _stats;
         private readonly PresenceService _presence;
         private readonly ILogger<ProximityHub> _logger;
+        private readonly TurnCredentials _turn;
 
-        public ProximityHub(RoomService rooms, ServerStats stats, PresenceService presence, ILogger<ProximityHub> logger)
+        // turn: optional, without it (tests, no TURN_SECRET) the voice gets STUN only
+        public ProximityHub(RoomService rooms, ServerStats stats, PresenceService presence, ILogger<ProximityHub> logger, TurnCredentials? turn = null)
         {
+            _turn = turn ?? new TurnCredentials(null, null);
             _rooms  = rooms;
             _stats  = stats;
             _presence = presence;
@@ -104,6 +107,9 @@ namespace LoLProximityChat.Server.Hubs
             await Clients.Client(toConnectionId).SendAsync("SignalReceived", from, kind, payload);
             return true;
         }
+
+        // ICE servers with fresh TURN credentials (#44); null when the caller has not joined a room, so the relay serves players only
+        public List<TurnCredentials.IceServer>? GetIceServers() => _rooms.InRoom(Context.ConnectionId) ? _turn.IceServers() : null;
 
         private async Task SendVolumesAsync(string gameId)
         {

@@ -15,6 +15,8 @@ builder.Services.AddSingleton<RoomService>();
 builder.Services.AddSingleton<ServerStats>();
 builder.Services.AddSingleton<PresenceService>();
 builder.Services.AddSingleton<ResourceMonitor>();
+// TURN relay for strict NATs (#44): without TURN_SECRET and TURN_URLS the voice gets STUN only
+builder.Services.AddSingleton(sp => new TurnCredentials(builder.Configuration["TURN_SECRET"], builder.Configuration["TURN_URLS"], sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddHttpClient();
 
 // The history and the admin session keys live on the /data volume (DATA_DIR), to survive a redeploy
