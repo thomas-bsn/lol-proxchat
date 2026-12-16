@@ -65,10 +65,10 @@ namespace LoLProximityChat.Core.Services
                 Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(url)))[..16]
                 + Path.GetExtension(new Uri(url).AbsolutePath));
 
-            if (urls.Select(PathOf).FirstOrDefault(File.Exists) is { } cached) return cached;
-
+            // in order: a fallback cached on disk must not hide a better url not fetched yet
             foreach (var url in urls)
             {
+                if (File.Exists(PathOf(url))) return PathOf(url);
                 try
                 {
                     using var response = await http.GetAsync(url);

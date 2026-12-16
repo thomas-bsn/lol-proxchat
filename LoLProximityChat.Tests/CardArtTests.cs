@@ -92,10 +92,20 @@ public class CardArtTests
         Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(path));
         Assert.Equal(["https://x/a.jpg", "https://x/b.jpg"], handler.Requests);
 
-        // second time: served from disk, no request
+        // second time: b served from disk, only a is asked again
         handler.Requests.Clear();
         Assert.Equal(path, await CardArt.FetchAsync(["https://x/a.jpg", "https://x/b.jpg"], dir, http));
-        Assert.Empty(handler.Requests);
+        Assert.Equal(["https://x/a.jpg"], handler.Requests);
+    }
+
+    [Fact]
+    public async Task A_cached_fallback_does_not_hide_the_first_url()
+    {
+        var dir = NewCacheDir();
+        var http = new HttpClient(new FakeHandler("https://x/a.jpg", "https://x/b.jpg"));
+        var fallback = await CardArt.FetchAsync(["https://x/b.jpg"], dir, http); // e.g. the base skin, shown earlier
+
+        Assert.NotEqual(fallback, await CardArt.FetchAsync(["https://x/a.jpg", "https://x/b.jpg"], dir, http));
     }
 
     [Fact]
