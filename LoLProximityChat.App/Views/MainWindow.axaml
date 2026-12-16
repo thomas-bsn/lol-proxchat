@@ -265,104 +265,107 @@
                 <Button Classes="primary" Content="{l:Tr TryAgain}" Command="{Binding TryAgainCommand}" IsEnabled="{Binding !IsBusy}"/>
             </StackPanel>
 
-            <!-- 6. Settings, over the current screen -->
-            <Border IsVisible="{Binding IsSettingsOpen}" Background="#CC0F1116">
-                <Border Classes="surface" Width="520" Margin="0,8,16,16" Padding="24"
-                        HorizontalAlignment="Right" VerticalAlignment="Top">
-                    <StackPanel Spacing="20" x:DataType="vm:MainViewModel">
-                        <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Classes="title" Text="{l:Tr Settings}"/>
-                            <Button Grid.Column="1" Content="{l:Tr Close}" Command="{Binding ToggleSettingsCommand}"/>
-                        </Grid>
-
-                        <!-- Language names stay in their own language (index = AppLanguage.All) -->
-                        <Grid ColumnDefinitions="140,*" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel">
-                            <TextBlock Text="{l:Tr Language}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                            <ComboBox Grid.Column="1" SelectedIndex="{Binding LanguageIndex}">
-                                <ComboBoxItem Content="English"/>
-                                <ComboBoxItem Content="Français"/>
-                            </ComboBox>
-                        </Grid>
-
-                        <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto">
-                            <TextBlock Text="Discord" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                            <Grid Grid.Column="1" ColumnDefinitions="*,Auto">
-                                <TextBlock Classes="secondary" Text="{Binding DiscordAccountText}" VerticalAlignment="Center"
-                                           TextTrimming="CharacterEllipsis"/>
-                                <Button Grid.Column="1" Content="{l:Tr Unlink}" Margin="8,0,0,0" Command="{Binding UnlinkDiscordCommand}"
-                                        IsVisible="{Binding IsDiscordLinked}"/>
-                            </Grid>
-                        </Grid>
-
-                        <Grid ColumnDefinitions="140,*" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel">
-                            <TextBlock Text="{l:Tr Volumes}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                            <CheckBox Grid.Column="1" Content="{l:Tr RestoreVolumes}" IsChecked="{Binding RestoreVolumes}"/>
-                        </Grid>
-
-                        <Grid ColumnDefinitions="140,*,Auto" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel">
-                            <TextBlock Text="{l:Tr Minimap}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding MinimapStatus}" VerticalAlignment="Center"/>
-                            <Button Grid.Column="2" Content="{l:Tr Recalibrate}" Click="OnRecalibrate"/>
-                        </Grid>
-
-                        <Grid ColumnDefinitions="140,*,Auto" RowDefinitions="Auto,Auto" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel"
-                              IsVisible="{Binding CanChangeServer}">
-                            <TextBlock Text="{l:Tr Server}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                            <TextBox Grid.Column="1" Text="{Binding ServerUrl}"/>
-                            <Button Grid.Column="2" Content="{l:Tr Change}" Margin="8,0,0,0" Command="{Binding ChangeServerCommand}"/>
-                            <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Classes="secondary" FontSize="12"
-                                       Text="{Binding ServerStatus}" Margin="0,6,0,0"/>
-                        </Grid>
-
-                        <Grid ColumnDefinitions="140,*,Auto">
-                            <TextBlock Text="{l:Tr Diagnostics}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="1" Classes="secondary" Text="{l:Tr DiagnosticsHint}" VerticalAlignment="Center"/>
-                            <Button Grid.Column="2" Content="{l:Tr Open}" Click="OnOpenDiagnostics"/>
-                        </Grid>
-                    </StackPanel>
-                </Border>
-            </Border>
-
-            <!-- Link Discord: waiting for Discord and the server -->
-            <Border IsVisible="{Binding IsLinking}" Background="#CC0F1116">
-                <Border Classes="surface" Width="440" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <StackPanel Spacing="16">
-                        <TextBlock Classes="h2" Text="{l:Tr LinkingTitle}"/>
-                        <ProgressBar IsIndeterminate="True" Foreground="{StaticResource AccentBrush}"/>
-                        <TextBlock Classes="secondary" Text="{l:Tr LinkingText}" TextWrapping="Wrap"/>
-                        <Button HorizontalAlignment="Right" Content="{l:Tr Cancel}" Command="{Binding CloseLinkCommand}"/>
-                    </StackPanel>
-                </Border>
-            </Border>
-
-            <!-- Link Discord failed: the cause in plain words, the raw error below -->
-            <Border IsVisible="{Binding IsLinkFailed}" Background="#CC0F1116">
-                <Border Classes="surface" Width="440" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <StackPanel Spacing="16">
-                        <TextBlock Classes="h2" Text="{l:Tr LinkFailedTitle}" Foreground="{StaticResource EnemyBrush}"/>
-                        <TextBlock Text="{Binding LinkFailCause}" TextWrapping="Wrap"/>
-                        <TextBlock Classes="secondary" FontSize="12" Text="{Binding LinkFailDetail}" TextWrapping="Wrap"/>
-                        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-                            <Button Content="{l:Tr Close}" Command="{Binding CloseLinkCommand}"/>
-                            <Button Classes="primary" Content="{l:Tr TryAgain}" Command="{Binding LinkDiscordCommand}"/>
-                        </StackPanel>
-                    </StackPanel>
-                </Border>
-            </Border>
-
-            <!-- Restart prompt after a server change, over the settings -->
-            <Border IsVisible="{Binding Settings.IsRestartPromptOpen}" Background="#CC0F1116">
-                <Border Classes="surface" Width="420" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <StackPanel Spacing="16">
-                        <TextBlock Classes="h2" Text="{l:Tr RestartTitle}"/>
-                        <TextBlock Classes="secondary" Text="{l:Tr RestartText}" TextWrapping="Wrap"/>
-                        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-                            <Button Content="{l:Tr Later}" Command="{Binding Settings.CloseRestartPromptCommand}"/>
-                            <Button Classes="primary" Content="{l:Tr Restart}" Click="OnRestart"/>
-                        </StackPanel>
-                    </StackPanel>
-                </Border>
-            </Border>
         </Panel>
+
+        <!-- Overlays: over the whole window, top bar included -->
+        <!-- 6. Settings, over the current screen -->
+        <Border Grid.RowSpan="2" IsVisible="{Binding IsSettingsOpen}" Background="#CC0F1116">
+            <Border Classes="surface" Width="520" Margin="0,68,16,16" Padding="24"
+                    HorizontalAlignment="Right" VerticalAlignment="Top">
+                <StackPanel Spacing="20" x:DataType="vm:MainViewModel">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Classes="title" Text="{l:Tr Settings}"/>
+                        <Button Grid.Column="1" Content="{l:Tr Close}" Command="{Binding ToggleSettingsCommand}"/>
+                    </Grid>
+
+                    <!-- Language names stay in their own language (index = AppLanguage.All) -->
+                    <Grid ColumnDefinitions="140,*" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel">
+                        <TextBlock Text="{l:Tr Language}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <ComboBox Grid.Column="1" SelectedIndex="{Binding LanguageIndex}">
+                            <ComboBoxItem Content="English"/>
+                            <ComboBoxItem Content="Français"/>
+                        </ComboBox>
+                    </Grid>
+
+                    <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto">
+                        <TextBlock Text="Discord" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <Grid Grid.Column="1" ColumnDefinitions="*,Auto">
+                            <TextBlock Classes="secondary" Text="{Binding DiscordAccountText}" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"/>
+                            <Button Grid.Column="1" Content="{l:Tr Unlink}" Margin="8,0,0,0" Command="{Binding UnlinkDiscordCommand}"
+                                    IsVisible="{Binding IsDiscordLinked}"/>
+                        </Grid>
+                    </Grid>
+
+                    <Grid ColumnDefinitions="140,*" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel">
+                        <TextBlock Text="{l:Tr Volumes}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <CheckBox Grid.Column="1" Content="{l:Tr RestoreVolumes}" IsChecked="{Binding RestoreVolumes}"/>
+                    </Grid>
+
+                    <Grid ColumnDefinitions="140,*,Auto" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel">
+                        <TextBlock Text="{l:Tr Minimap}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding MinimapStatus}" VerticalAlignment="Center"
+                                   TextWrapping="Wrap" Margin="0,0,8,0"/>
+                        <Button Grid.Column="2" Content="{l:Tr Recalibrate}" Click="OnRecalibrate"/>
+                    </Grid>
+
+                    <Grid ColumnDefinitions="140,*,Auto" RowDefinitions="Auto,Auto" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel"
+                          IsVisible="{Binding CanChangeServer}">
+                        <TextBlock Text="{l:Tr Server}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <TextBox Grid.Column="1" Text="{Binding ServerUrl}"/>
+                        <Button Grid.Column="2" Content="{l:Tr Change}" Margin="8,0,0,0" Command="{Binding ChangeServerCommand}"/>
+                        <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Classes="secondary" FontSize="12"
+                                   Text="{Binding ServerStatus}" Margin="0,6,0,0"/>
+                    </Grid>
+
+                    <Grid ColumnDefinitions="140,*,Auto">
+                        <TextBlock Text="{l:Tr Diagnostics}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" Classes="secondary" Text="{l:Tr DiagnosticsHint}" VerticalAlignment="Center"/>
+                        <Button Grid.Column="2" Content="{l:Tr Open}" Click="OnOpenDiagnostics"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </Border>
+
+        <!-- Link Discord: waiting for Discord and the server -->
+        <Border Grid.RowSpan="2" IsVisible="{Binding IsLinking}" Background="#CC0F1116">
+            <Border Classes="surface" Width="440" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Spacing="16">
+                    <TextBlock Classes="h2" Text="{l:Tr LinkingTitle}"/>
+                    <ProgressBar IsIndeterminate="True" Foreground="{StaticResource AccentBrush}"/>
+                    <TextBlock Classes="secondary" Text="{l:Tr LinkingText}" TextWrapping="Wrap"/>
+                    <Button HorizontalAlignment="Right" Content="{l:Tr Cancel}" Command="{Binding CloseLinkCommand}"/>
+                </StackPanel>
+            </Border>
+        </Border>
+
+        <!-- Link Discord failed: the cause in plain words, the raw error below -->
+        <Border Grid.RowSpan="2" IsVisible="{Binding IsLinkFailed}" Background="#CC0F1116">
+            <Border Classes="surface" Width="440" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Spacing="16">
+                    <TextBlock Classes="h2" Text="{l:Tr LinkFailedTitle}" Foreground="{StaticResource EnemyBrush}"/>
+                    <TextBlock Text="{Binding LinkFailCause}" TextWrapping="Wrap"/>
+                    <TextBlock Classes="secondary" FontSize="12" Text="{Binding LinkFailDetail}" TextWrapping="Wrap"/>
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <Button Content="{l:Tr Close}" Command="{Binding CloseLinkCommand}"/>
+                        <Button Classes="primary" Content="{l:Tr TryAgain}" Command="{Binding LinkDiscordCommand}"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+
+        <!-- Restart prompt after a server change, over the settings -->
+        <Border Grid.RowSpan="2" IsVisible="{Binding Settings.IsRestartPromptOpen}" Background="#CC0F1116">
+            <Border Classes="surface" Width="420" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Spacing="16">
+                    <TextBlock Classes="h2" Text="{l:Tr RestartTitle}"/>
+                    <TextBlock Classes="secondary" Text="{l:Tr RestartText}" TextWrapping="Wrap"/>
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <Button Content="{l:Tr Later}" Command="{Binding Settings.CloseRestartPromptCommand}"/>
+                        <Button Classes="primary" Content="{l:Tr Restart}" Click="OnRestart"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
     </Grid>
 </Window>
