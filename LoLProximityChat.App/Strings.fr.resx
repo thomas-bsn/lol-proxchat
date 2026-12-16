@@ -86,6 +86,7 @@
   <data name="DiagDiscord" xml:space="preserve"><value>Discord : pipe {0} · {1}</value></data>
   <data name="DiagVoice" xml:space="preserve"><value>Vocal : {0}</value></data>
   <data name="DiagNoMembers" xml:space="preserve"><value>personne</value></data>
+  <data name="DiagRiftVoice" xml:space="preserve"><value>Rift Voice : connecté à {0}</value></data>
   <data name="DiagLobby" xml:space="preserve"><value>Lobby : {0}</value></data>
   <data name="ConnectedLower" xml:space="preserve"><value>connecté</value></data>
   <data name="Disconnected" xml:space="preserve"><value>déconnecté</value></data>

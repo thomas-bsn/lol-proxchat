@@ -4,10 +4,11 @@ using LoLProximityChat.App.Localization;
 using LoLProximityChat.Core.Audio;
 using LoLProximityChat.Core.Models;
 using LoLProximityChat.Core.Services;
+using LoLProximityChat.Core.Voice;
 
 namespace LoLProximityChat.App.ViewModels
 {
-    // Glue between the LoL Live API, the minimap tracker, the server and Discord.
+    // Glue between the LoL Live API, the minimap tracker, the server, the room's voice and Discord.
     public class GameSessionViewModel : IAsyncDisposable
     {
         private readonly SignalRClient _signalR;
@@ -15,6 +16,8 @@ namespace LoLProximityChat.App.ViewModels
         private readonly DiscordRpcService _discord;
         private readonly MinimapTracker _tracker;
         private readonly TrackerLoop _trackerLoop;
+        private readonly VoiceSession _voice; // the room's voice: peers, volumes from the server (#45)
+        private WindowsAudio? _audio; // mic + speakers, open while in a room
 
         private Dictionary<string, string> _discordMapping = new();
 
@@ -97,7 +100,7 @@ namespace LoLProximityChat.App.ViewModels
                 var config = AppConfig.Load();
                 config.DiscordAccessToken = _discord.AccessToken ?? "";
                 config.Save();
-                Rejoin(); // a room joined before Discord authenticated sent an empty Discord name: nobody could find us
+                RejoinAsync().LogErrors("Rejoin"); // a room joined before Discord authenticated sent an empty Discord name: nobody could find us
                 Dispatcher.UIThread.Post(() => DiscordLinkChanged?.Invoke());
             };
 
@@ -113,7 +116,7 @@ namespace LoLProximityChat.App.ViewModels
 
             _signalR.OnDiscordMapping += mapping => _discordMapping = mapping;
 
-            _signalR.OnVolumesUpdated += volumes => ApplyVolumesAsync(volumes).LogErrors("Volumes");
+            _voice = new VoiceSession(_signalR); // applies VolumesUpdated to each incoming voice
 
             _signalR.OnPlayerJoined += (playerName, _) => Dispatcher.UIThread.Post(() => AddRoomPlayer(playerName));
 
@@ -132,33 +135,38 @@ namespace LoLProximityChat.App.ViewModels
 
             _signalR.OnConnectionChanged += connected => ServerConnected = connected;
 
-            _signalR.OnReconnected += Rejoin;
+            _signalR.OnReconnected += () => RejoinAsync().LogErrors("Rejoin");
         }
 
         private bool? _sentDead; // the server forgets it on (re)join: null = send again
         private string? _sentChampion; // same
 
-        private void Rejoin()
+        private async Task RejoinAsync()
         {
             _sentDead = null;
             _sentChampion = null;
             _sentPresence = null;
             if (_currentGameId != "" && _localPlayerName != "")
-                _signalR.JoinGameAsync(_currentGameId, _localPlayerName, MyDiscordUsername).LogErrors("Rejoin");
+            {
+                await StartVoiceAsync(_localPlayerName); // fresh calls to everyone the server lists again
+                await _signalR.JoinGameAsync(_currentGameId, _localPlayerName, MyDiscordUsername);
+            }
         }
 
-        private async Task ApplyVolumesAsync(Dictionary<string, float> volumes)
+        // Before every JoinGame: the server answers it with ExistingPlayers, which start the calls. Mic always open (#47 adds push-to-talk).
+        private async Task StartVoiceAsync(string localName)
         {
-            foreach (var (lolName, volume) in volumes)
-            {
-                if (!_discordMapping.TryGetValue(lolName, out var discordUsername))
-                    continue;
+            await _voice.JoinAsync(localName);
+            if (_audio != null) return;
+            // off the UI thread: WASAPI objects made on an STA thread can't be used by NAudio's audio threads
+            var audio = await Task.Run(() => new WindowsAudio(_voice));
+            if (Interlocked.CompareExchange(ref _audio, audio, null) != null) audio.Dispose(); // a rejoin raced us
+        }
 
-                if (_discord.FindVoiceUserId(discordUsername) is not { } userId)
-                    continue;
-
-                await _discord.SetUserVolumeAsync(userId, volume);
-            }
+        private void StopVoice()
+        {
+            _voice.Leave();
+            Interlocked.Exchange(ref _audio, null)?.Dispose();
         }
 
         // Tracker loop thread
@@ -209,6 +217,7 @@ namespace LoLProximityChat.App.ViewModels
             _localPlayerName = MyDiscordUsername != "" ? MyDiscordUsername : Environment.UserName;
             _currentGameId = TestMode.Room;
             _testCts = new CancellationTokenSource();
+            await StartVoiceAsync(_localPlayerName);
             _testRun = TestMode.RunAsync(_signalR, _localPlayerName, MyDiscordUsername, _testCts.Token);
         }
 
@@ -220,7 +229,7 @@ namespace LoLProximityChat.App.ViewModels
             cts.Cancel();
             await _testRun;
             cts.Dispose();
-            await OnGameEndedAsync(); // Discord volumes back to normal and leave the TEST room
+            await OnGameEndedAsync(); // hang up, Discord volumes back to normal and leave the TEST room
         }
 
         public async Task OnStateAsync(GameState state)
@@ -309,6 +318,7 @@ namespace LoLProximityChat.App.ViewModels
             _sentChampion = null;
             Console.WriteLine($"[JOIN] room {gameId}");
             Dispatcher.UIThread.Post(RoomPlayers.Clear); // the server sends ExistingPlayers for the new room
+            await StartVoiceAsync(localName);
             await _signalR.JoinGameAsync(_currentGameId, _localPlayerName, MyDiscordUsername);
         }
 
@@ -324,6 +334,8 @@ namespace LoLProximityChat.App.ViewModels
                 sb.AppendLine(Loc.T("DiagTracker", Loc.T(_tracker.State == TrackingState.Locked ? "TrackerLocked" : "TrackerScanning"),
                     _lastPos is { } p ? $"{p.x:F0}, {p.y:F0}" : "—"));
                 sb.AppendLine("  " + _tracker.Debug);
+                var heard = _voice.ConnectedPeers.ToList();
+                sb.AppendLine(Loc.T("DiagRiftVoice", heard.Count == 0 ? "—" : string.Join(", ", heard)));
                 sb.AppendLine(Loc.T("DiagDiscord", Connected(_discord.IsPipeConnected), DiscordStatus));
                 sb.AppendLine(Loc.T("DiagVoice", _discord.VoiceMembers.Count == 0 ? Loc.T("DiagNoMembers") : string.Join(", ", _discord.VoiceMembers.Keys)));
 
@@ -344,6 +356,7 @@ namespace LoLProximityChat.App.ViewModels
         public async Task ReconnectAsync()
         {
             await StopTestModeAsync(); // otherwise the test loop keeps sending positions to TEST
+            StopVoice();
             _isConnected = false;
             _currentGameId = "";
             _joinedAtLoading = false;
@@ -361,6 +374,7 @@ namespace LoLProximityChat.App.ViewModels
         {
             await _trackerLoop.StopAsync(); // no position sent after leaving, and no tick racing the reset
             await ResetDiscordVolumesAsync();
+            StopVoice();
 
             if (_currentGameId != "")
                 await _signalR.LeaveGameAsync();
@@ -377,6 +391,7 @@ namespace LoLProximityChat.App.ViewModels
         public async ValueTask DisposeAsync()
         {
             await _trackerLoop.StopAsync();
+            StopVoice();
             _tracker.Dispose();
             _discord.Dispose();
             await _signalR.DisposeAsync();
