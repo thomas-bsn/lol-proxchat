@@ -62,18 +62,6 @@ namespace LoLProximityChat.App.ViewModels
         public bool IsTalking(string lolName) => FindVoiceUser(lolName) is { } user && _discord.IsSpeaking(user.Id);
         public event Action? TalkingChanged;
 
-        // Proximity off: volumes go back to normal and server updates are ignored
-        private bool _proximityEnabled = true;
-        public bool ProximityEnabled
-        {
-            get => _proximityEnabled;
-            set
-            {
-                _proximityEnabled = value;
-                if (!value) _ = ResetDiscordVolumesAsync();
-            }
-        }
-
         // Diagnostic: last seen states
         private (float x, float y)? _lastPos;
 
@@ -136,7 +124,6 @@ namespace LoLProximityChat.App.ViewModels
 
         private async Task ApplyVolumesAsync(Dictionary<string, float> volumes)
         {
-            if (!_proximityEnabled) return;
             foreach (var (lolName, volume) in volumes)
             {
                 if (!_discordMapping.TryGetValue(lolName, out var discordUsername))
@@ -289,7 +276,6 @@ namespace LoLProximityChat.App.ViewModels
                 sb.AppendLine("  " + _tracker.Debug);
                 sb.AppendLine(Loc.T("DiagDiscord", Connected(_discord.IsPipeConnected), DiscordStatus));
                 sb.AppendLine(Loc.T("DiagVoice", _discord.VoiceMembers.Count == 0 ? Loc.T("DiagNoMembers") : string.Join(", ", _discord.VoiceMembers.Keys)));
-                sb.AppendLine(Loc.T("DiagProximity", Loc.T(_proximityEnabled ? "On" : "Off")));
 
                 var players = _discordMapping.Keys.Where(n => n != _localPlayerName); // no per-player volume: it would show enemy distance
                 foreach (var name in players)

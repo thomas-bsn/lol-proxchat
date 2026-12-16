@@ -176,11 +176,7 @@
 
             <!-- 3. In game -->
             <Grid IsVisible="{Binding IsInGame}" RowDefinitions="Auto,Auto,*,Auto,*" Margin="18,12,18,18">
-                <Grid ColumnDefinitions="*,Auto" Margin="6,0,6,8">
-                    <TextBlock Classes="secondary" Text="{Binding RoomText}" VerticalAlignment="Center"/>
-                    <ToggleButton Grid.Column="1" Content="{Binding ProximityText}"
-                                  IsChecked="{Binding ProximityEnabled}"/>
-                </Grid>
+                <TextBlock Classes="secondary" Text="{Binding RoomText}" Margin="6,0,6,8"/>
                 <TextBlock Grid.Row="1" Classes="secondary" Text="{l:Tr YourTeam}" FontSize="12" LetterSpacing="1" Margin="6,0"/>
                 <ItemsControl Grid.Row="2" ItemsSource="{Binding Allies}" ItemTemplate="{StaticResource PlayerCardTemplate}">
                     <ItemsControl.Resources>

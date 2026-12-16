@@ -73,13 +73,6 @@ namespace LoLProximityChat.App.ViewModels
         [ObservableProperty] private IReadOnlyList<PlayerCard> _enemies = [];
         [ObservableProperty] private string _roomText = "";
 
-        [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(ProximityText))]
-        private bool _proximityEnabled = true;
-        public string ProximityText => Loc.T(ProximityEnabled ? "ProximityOn" : "ProximityOff");
-
-        partial void OnProximityEnabledChanged(bool value) => Session.ProximityEnabled = value;
-
         // ── Test mode ─────────────────────────────────────────────────────────
         public string LocalPlayerName => Session.LocalPlayerName;
         public bool CanTest => AppConfig.DevBuild; // the community build has no test mode

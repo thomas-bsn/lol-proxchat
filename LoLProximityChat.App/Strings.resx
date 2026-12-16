@@ -19,8 +19,6 @@
   <data name="Talking" xml:space="preserve"><value>Talking</value></data>
   <data name="YourTeam" xml:space="preserve"><value>YOUR TEAM</value></data>
   <data name="EnemyTeam" xml:space="preserve"><value>ENEMY TEAM</value></data>
-  <data name="ProximityOn" xml:space="preserve"><value>Proximity on</value></data>
-  <data name="ProximityOff" xml:space="preserve"><value>Proximity off</value></data>
   <data name="Room" xml:space="preserve"><value>Room {0}</value></data>
   <data name="TestModeTitle" xml:space="preserve"><value>Test mode</value></data>
   <data name="TestModeHint" xml:space="preserve"><value>Friends in test mode hear you as if you all stood in the middle of the map.</value></data>
@@ -88,10 +86,7 @@
   <data name="DiagDiscord" xml:space="preserve"><value>Discord: pipe {0} · {1}</value></data>
   <data name="DiagVoice" xml:space="preserve"><value>Voice: {0}</value></data>
   <data name="DiagNoMembers" xml:space="preserve"><value>no members</value></data>
-  <data name="DiagProximity" xml:space="preserve"><value>Proximity: {0}</value></data>
   <data name="DiagLobby" xml:space="preserve"><value>Lobby: {0}</value></data>
-  <data name="On" xml:space="preserve"><value>on</value></data>
-  <data name="Off" xml:space="preserve"><value>off</value></data>
   <data name="ConnectedLower" xml:space="preserve"><value>connected</value></data>
   <data name="Disconnected" xml:space="preserve"><value>disconnected</value></data>
   <data name="DiagNoDiscord" xml:space="preserve"><value>no Discord</value></data>
