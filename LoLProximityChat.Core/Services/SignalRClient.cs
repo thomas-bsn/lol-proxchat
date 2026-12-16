@@ -9,7 +9,7 @@ namespace LoLProximityChat.Core.Services
         public string? LastError { get; private set; } // dernière erreur de connexion, affichée par le diagnostic
 
         // Bump when client and server stop understanding each other; the server turns away older clients
-        public const int ProtocolVersion = 1;
+        public const int ProtocolVersion = 2;
         public bool UpdateRequired { get; private set; }
 
         public event Action<string, string>?                 OnPlayerJoined;
@@ -96,6 +96,12 @@ namespace LoLProximityChat.Core.Services
         {
             if (_connection is null || _connection.State != HubConnectionState.Connected) return;
             await _connection.InvokeAsync("UpdatePosition", x, y);
+        }
+
+        public async Task SetDeadAsync(bool dead)
+        {
+            if (_connection is null || _connection.State != HubConnectionState.Connected) return;
+            await _connection.InvokeAsync("SetDead", dead);
         }
 
         public async Task LeaveGameAsync()

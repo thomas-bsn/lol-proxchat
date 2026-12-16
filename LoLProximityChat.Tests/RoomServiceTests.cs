@@ -99,4 +99,41 @@ public class RoomServiceTests
         Assert.Equal(["Alice"], rooms.GetPlayerNames("ROOM"));
         Assert.Equal(("ROOM", "Alice"), rooms.RemovePlayer("new"));
     }
+    private static RoomService TwoPlayersSideBySide()
+    {
+        var rooms = new RoomService();
+        rooms.AddPlayer("a", "Alice", "ROOM", "alice_dc");
+        rooms.AddPlayer("b", "Bob", "ROOM", "bob_dc");
+        rooms.UpdatePosition("a", 1000, 1000);
+        rooms.UpdatePosition("b", 1000, 1000);
+        return rooms;
+    }
+
+    [Fact]
+    public void The_living_dont_hear_the_dead_but_the_dead_hear_the_living()
+    {
+        var rooms = TwoPlayersSideBySide();
+        rooms.SetDead("a", true);
+        var result = rooms.ComputeVolumes("ROOM");
+        Assert.Equal(0f, result["Bob"].volumes["Alice"]);
+        Assert.Equal(1f, result["Alice"].volumes["Bob"]);
+    }
+
+    [Fact]
+    public void The_dead_hear_each_other_nearby()
+    {
+        var rooms = TwoPlayersSideBySide();
+        rooms.SetDead("a", true);
+        rooms.SetDead("b", true);
+        Assert.Equal(1f, rooms.ComputeVolumes("ROOM")["Bob"].volumes["Alice"]);
+    }
+
+    [Fact]
+    public void A_respawned_player_is_heard_again()
+    {
+        var rooms = TwoPlayersSideBySide();
+        rooms.SetDead("a", true);
+        rooms.SetDead("a", false);
+        Assert.Equal(1f, rooms.ComputeVolumes("ROOM")["Bob"].volumes["Alice"]);
+    }
 }

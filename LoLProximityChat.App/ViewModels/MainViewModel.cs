@@ -326,13 +326,15 @@ namespace LoLProximityChat.App.ViewModels
         {
             _lastState = state;
             var myTeam = state.LocalPlayer?.Team ?? "ORDER";
+            var meDead = state.LocalPlayer?.IsDead ?? false;
             List<PlayerCard> Cards(bool mine) => state.Players
                 .Where(p => (p.Team == myTeam) == mine)
                 // Talking on allies only: on an enemy it would reveal a player hidden in the fog of war
                 .Select(p => new PlayerCard(p.ChampionName, p.Name, p.IsDead, p.IsLocalPlayer,
                     Art(CardArt.SplashUrls(p.RawChampionName, ArtSkin(p))),
                     Session.FindVoiceUser(p.Name) is { } user ? Art([CardArt.AvatarUrl(user)]) : null,
-                    mine && Session.IsTalking(p.Name)))
+                    // the living don't hear the dead: only a dead player sees them talk
+                    mine && (!p.IsDead || meDead) && Session.IsTalking(p.Name)))
                 .ToList();
 
             var allies  = Cards(true);

@@ -11,11 +11,12 @@
     <Window.Resources>
         <!-- One player card. Each team list sets TeamBrush, the tinted placeholder under the splash art. -->
         <DataTemplate x:Key="PlayerCardTemplate" x:DataType="vm:PlayerCard">
-            <Border Classes="surface" Classes.dead="{Binding IsDead}" Classes.local="{Binding IsLocal}"
-                    Padding="0" Margin="6" ClipToBounds="True" BorderThickness="2" BorderBrush="Transparent">
+            <Border Classes="surface" Classes.local="{Binding IsLocal}" Classes.talking="{Binding IsTalking}"
+                    Padding="0" Margin="6" ClipToBounds="True" BorderThickness="3" BorderBrush="Transparent">
                 <Border.Styles>
-                    <Style Selector="Border.dead"><Setter Property="Opacity" Value="0.4"/></Style>
-                    <Style Selector="Border.local"><Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/></Style>
+                    <Style Selector="Border.local"><Setter Property="BorderBrush" Value="#5A6070"/></Style>
+                    <!-- declared after .local: talking wins on your own card too -->
+                    <Style Selector="Border.talking"><Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/></Style>
                 </Border.Styles>
                 <!-- The splash art fills the card down to the name row: no empty band, the fade only under the champion name -->
                 <Grid RowDefinitions="*,Auto">
@@ -35,11 +36,8 @@
                         </Rectangle>
                         <TextBlock Classes="h2" Text="{Binding ChampionName}" VerticalAlignment="Bottom"
                                    Margin="10,0,10,4" TextTrimming="CharacterEllipsis"/>
-                        <!-- IsTalking is only ever true on ally cards (#13) -->
-                        <Border IsVisible="{Binding IsTalking}" Background="{StaticResource AccentBrush}" CornerRadius="4"
-                                Padding="6,2" Margin="8" HorizontalAlignment="Right" VerticalAlignment="Top">
-                            <TextBlock Text="{l:Tr Talking}" FontSize="11" FontWeight="SemiBold" Foreground="#0F1116"/>
-                        </Border>
+                        <!-- Dead until respawn: grey veil over the art -->
+                        <Rectangle IsVisible="{Binding IsDead}" Fill="#B8383C46"/>
                     </Panel>
                     <Grid Grid.Row="1" ColumnDefinitions="Auto,*" Margin="10,0,10,10">
                         <Border Width="20" Height="20" CornerRadius="10" ClipToBounds="True" Margin="0,0,6,0"

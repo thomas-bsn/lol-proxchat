@@ -125,8 +125,11 @@ namespace LoLProximityChat.App.ViewModels
             _signalR.OnReconnected += Rejoin;
         }
 
+        private bool? _sentDead; // the server forgets it on (re)join: null = send again
+
         private void Rejoin()
         {
+            _sentDead = null;
             if (_currentGameId != "" && _localPlayerName != "")
                 _signalR.JoinGameAsync(_currentGameId, _localPlayerName, MyDiscordUsername).LogErrors("Rejoin");
         }
@@ -218,6 +221,12 @@ namespace LoLProximityChat.App.ViewModels
                 await JoinRoomAsync(gameId, state.LocalPlayerName);
             if (gameId != null) _inLobbyRoom = false;
 
+            if (_currentGameId != "" && state.LocalPlayer is { } me && me.IsDead != _sentDead)
+            {
+                _sentDead = me.IsDead;
+                await _signalR.SetDeadAsync(me.IsDead);
+            }
+
             if (gameId != null && !_modelLoaded)
             {
                 _modelLoaded = true;
@@ -260,6 +269,7 @@ namespace LoLProximityChat.App.ViewModels
         {
             _localPlayerName = localName;
             _currentGameId = gameId;
+            _sentDead = null;
             Console.WriteLine($"[JOIN] room {gameId}");
             Dispatcher.UIThread.Post(RoomPlayers.Clear); // the server sends ExistingPlayers for the new room
             await _signalR.JoinGameAsync(_currentGameId, _localPlayerName, MyDiscordUsername);
@@ -276,6 +286,7 @@ namespace LoLProximityChat.App.ViewModels
                     sb.AppendLine(Loc.T("DiagError", err));
                 sb.AppendLine(Loc.T("DiagTracker", Loc.T(_tracker.State == TrackingState.Locked ? "TrackerLocked" : "TrackerScanning"),
                     _lastPos is { } p ? $"{p.x:F0}, {p.y:F0}" : "—"));
+                sb.AppendLine("  " + _tracker.Debug);
                 sb.AppendLine(Loc.T("DiagDiscord", Connected(_discord.IsPipeConnected), DiscordStatus));
                 sb.AppendLine(Loc.T("DiagVoice", _discord.VoiceMembers.Count == 0 ? Loc.T("DiagNoMembers") : string.Join(", ", _discord.VoiceMembers.Keys)));
                 sb.AppendLine(Loc.T("DiagProximity", Loc.T(_proximityEnabled ? "On" : "Off")));

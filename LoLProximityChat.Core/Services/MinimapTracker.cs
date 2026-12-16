@@ -29,6 +29,8 @@ namespace LoLProximityChat.Core.Services
 
         // ── State ──────────────────────────────────────────────────────────────
         public  TrackingState State { get; private set; } = TrackingState.Scanning;
+        // Diagnostics: what the last tick saw
+        public  string Debug { get; private set; } = "no capture yet";
         private (float x, float y)?  _lastPixel;
         private (float x, float y)?  _lastGamePos;
         private float _velX, _velY;
@@ -54,6 +56,9 @@ namespace LoLProximityChat.Core.Services
             _minimapY    = minimapY;
             _minimapSize = minimapSize;
         }
+
+        public static readonly string DebugCapturePath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RiftVoice", "minimap.png");
 
         // Capture area in screen pixels (set at game start from League's settings unless calibrated by hand)
         public void SetRegion(int minimapX, int minimapY, int minimapSize)
@@ -88,7 +93,7 @@ namespace LoLProximityChat.Core.Services
         public (float x, float y)? Tick()
         {
             using var bmp = CaptureMinimapBitmap();
-            if (bmp == null) return _lastGamePos;
+            if (bmp == null) { Debug = $"capture failed · region {_minimapX},{_minimapY} size {_minimapSize}"; return _lastGamePos; }
 
             var (pixels, w, h) = LockBitmap(bmp);
 
@@ -104,6 +109,13 @@ namespace LoLProximityChat.Core.Services
             var tealBlobs = iconBlobs.Where(b => b.Color == "teal").ToList();
             if (_session != null && _localClassIndex >= 0 && _clsTick % 4 == 0 && tealBlobs.Count > 0)
                 UpdateClassifierScores(pixels, w, h, tealBlobs);
+
+            Debug = $"region {_minimapX},{_minimapY} size {_minimapSize} · {tealBlobs.Count} ally icon(s) · " +
+                    (_localClassIndex >= 0 ? $"champion class {_localClassIndex}" : "champion unknown to the classifier") +
+                    $" · best score {(_smoothedScores.Count == 0 ? 0 : _smoothedScores.Values.Max()):F2}";
+            // dev build: what the tracker sees, to compare with the real minimap
+            if (Models.AppConfig.DevBuild && State == TrackingState.Scanning && _clsTick % 20 == 0)
+                try { Directory.CreateDirectory(Path.GetDirectoryName(DebugCapturePath)!); bmp.Save(DebugCapturePath, System.Drawing.Imaging.ImageFormat.Png); } catch (Exception) { }
 
             (float x, float y)? result = State switch
             {
