@@ -104,8 +104,12 @@ To hear a volume change, `--discord` must be the username of someone in your cur
 
 ## Credits
 
-Champion classifier model by [danthi123](https://github.com/danthi123/LoLProxyChat) — used for minimap champion identification.
+Rift Voice is built on the work of [LoLProxChat](https://github.com/danthi123/LoLProxChat) by [danthi123](https://github.com/danthi123), licensed under AGPL-3.0:
+
+- **The idea**: proximity voice chat for League of Legends custom games, driven by the minimap.
+- **The champion classifier**: `champion_classifier.onnx` and `champion_labels.json` (in `LoLProximityChat.App/Core/Models/`) come from its [`models/`](https://github.com/danthi123/LoLProxChat/tree/main/models) folder.
+- **Methods**: where Rift Voice ports one of its solutions, the source file says so (file and version).
 
 ## License
 
-MIT
+[AGPL-3.0](LICENSE), the license of LoLProxChat, whose model Rift Voice ships. You may use, copy and modify Rift Voice; if you distribute it or run a modified server for others, you must publish your source under the same license.

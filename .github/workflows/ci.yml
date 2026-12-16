@@ -70,7 +70,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
-          gh release create "v${{ env.VERSION }}" publish/RiftVoice.exe
+          gh release create "v${{ env.VERSION }}" publish/RiftVoice.exe LICENSE
           --target "${{ github.sha }}" --title "Rift Voice ${{ env.VERSION }}" --generate-notes
 
   # A push to main that changes the server publishes its image, deployed by Forgeyard (docker-compose.yml) on "Redeploy".
