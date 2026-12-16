@@ -9,7 +9,7 @@ namespace LoLProximityChat.Core.Services
         public string? LastError { get; private set; } // dernière erreur de connexion, affichée par le diagnostic
 
         // Bump when client and server stop understanding each other; the server turns away older clients
-        public const int ProtocolVersion = 3;
+        public const int ProtocolVersion = 4;
         public bool UpdateRequired { get; private set; }
 
         public event Action<string, string>?                 OnPlayerJoined;

@@ -22,7 +22,7 @@ namespace LoLProximityChat.Server.Hubs
         }
 
         // Older clients (no ?v= or a lower one) get "UpdateRequired" and are dropped
-        public const int MinClientVersion = 3; // 2: clients report their death (SetDead); 3: and their champion (SetChampion)
+        public const int MinClientVersion = 4; // 2: clients report their death (SetDead); 3: and their champion (SetChampion); 4: own voice over WebRTC (SendSignal)
 
         public override async Task OnConnectedAsync()
         {

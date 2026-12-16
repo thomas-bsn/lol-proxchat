@@ -51,19 +51,20 @@ public class RoomServiceTests
     }
 
     [Fact]
-    public void ComputeVolumes_never_reveals_where_a_player_without_discord_is()
+    public void ComputeVolumes_gives_volumes_for_players_without_discord()
     {
         var rooms = new RoomService();
         rooms.AddPlayer("conn1", "Alice", "ROOM", "alice_dc");
-        rooms.AddPlayer("conn2", "Mute", "ROOM", "");    // positioned but no Discord: nothing to hear
-        rooms.AddPlayer("conn3", "Lurker", "ROOM", "");  // not positioned yet
+        rooms.AddPlayer("conn2", "Bob", "ROOM", "");     // voice is Rift Voice's own now (#45): no Discord needed
+        rooms.AddPlayer("conn3", "Lurker", "ROOM", "");  // not positioned yet: silent
         rooms.UpdatePosition("conn1", 1000, 1000);
         rooms.UpdatePosition("conn2", 1000, 1000);
 
         var result = rooms.ComputeVolumes("ROOM");
 
-        Assert.Empty(result["Alice"].volumes);
-        Assert.Equal(1f, result["Mute"].volumes["Alice"]); // still a listener
+        Assert.Equal(1f, result["Alice"].volumes["Bob"]);
+        Assert.Equal(0f, result["Alice"].volumes["Lurker"]);
+        Assert.Equal(1f, result["Bob"].volumes["Alice"]);
     }
 
     [Fact]

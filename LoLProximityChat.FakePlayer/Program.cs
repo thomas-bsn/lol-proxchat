@@ -9,7 +9,7 @@ catch (ArgumentException ex)
     return 1;
 }
 
-var serverUrl       = $"{opts.ServerUrl}/proximity?v=3"; // the server's MinClientVersion
+var serverUrl       = $"{opts.ServerUrl}/proximity?v=4"; // the server's MinClientVersion
 var gameId          = opts.Room;
 var playerName      = opts.Name;
 var discordUsername = opts.Discord; // doit être dans ton vocal Discord pour que son volume varie
