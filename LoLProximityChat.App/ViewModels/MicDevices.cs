@@ -1,3 +1,5 @@
+using LoLProximityChat.Core.Audio;
+using LoLProximityChat.Core.Voice;
 using NAudio.CoreAudioApi;
 
 namespace LoLProximityChat.App.ViewModels
@@ -15,32 +17,24 @@ namespace LoLProximityChat.App.ViewModels
         public static List<MicChoice> List(string defaultLabel)
         {
             var choices = new List<MicChoice> { new(null, defaultLabel) };
-            try
-            {
-                using var devices = new MMDeviceEnumerator();
-                foreach (var d in devices.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
-                    using (d) choices.Add(new(d.ID, d.FriendlyName));
-            }
+            try { choices.AddRange(WindowsAudio.Microphones().Select(d => new MicChoice(d.Id, d.Name))); }
             catch (Exception ex) { Console.WriteLine($"[Mic] list: {ex.Message}"); } // no audio service: the default only
             return choices;
         }
 
-        // The chosen mic's name, null when it is unplugged or disabled (or no default mic at all)
+        // Name of the mic the voice will open (WindowsAudio: the chosen one if plugged, else the default), null if none
         public static string? NameOf(string? id)
         {
             try
             {
+                var mics = WindowsAudio.Microphones();
+                if (DevicePolicy.Pick(id, mics.Select(m => m.Id)) is { } chosen) return mics.First(m => m.Id == chosen).Name;
                 using var devices = new MMDeviceEnumerator();
-                if (id == null)
-                {
-                    if (!devices.HasDefaultAudioEndpoint(DataFlow.Capture, Role.Console)) return null;
-                    using var mic = devices.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Console);
-                    return mic.FriendlyName;
-                }
-                using var chosen = devices.GetDevice(id);
-                return chosen.State == DeviceState.Active ? chosen.FriendlyName : null;
+                if (!devices.HasDefaultAudioEndpoint(DataFlow.Capture, Role.Console)) return null;
+                using var mic = devices.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Console);
+                return mic.FriendlyName;
             }
-            catch (Exception ex) { Console.WriteLine($"[Mic] {ex.Message}"); return null; } // unknown id: removed from Windows
+            catch (Exception ex) { Console.WriteLine($"[Mic] {ex.Message}"); return null; }
         }
     }
 }
