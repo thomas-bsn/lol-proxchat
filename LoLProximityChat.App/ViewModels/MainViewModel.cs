@@ -149,7 +149,7 @@ namespace LoLProximityChat.App.ViewModels
                 Refresh();
             };
 
-            _refreshTimer.Tick += (_, _) => Refresh();
+            _refreshTimer.Tick += (_, _) => { Session.UpdatePresenceAsync().LogErrors("Presence"); Refresh(); };
             _refreshTimer.Start();
             _ = Session.StartAsync();
             Refresh();

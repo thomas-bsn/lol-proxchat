@@ -33,7 +33,7 @@ namespace LoLProximityChat.Core.Services
             return (AppScreen.Waiting, AppProblem.None);
         }
 
-        // Discord usernames are case-insensitive. Members of our room (lobby or game) have the app.
+        // Discord usernames are case-insensitive. Members of our room, or online by the server, have the app.
         public static List<VoiceMember> VoiceRoster(
             IEnumerable<string> voiceMembers, IEnumerable<string> roomDiscordNames, string myDiscordName)
         {

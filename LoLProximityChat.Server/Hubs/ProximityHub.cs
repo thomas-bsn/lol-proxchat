@@ -9,12 +9,14 @@ namespace LoLProximityChat.Server.Hubs
     {
         private readonly RoomService _rooms;
         private readonly ServerStats _stats;
+        private readonly PresenceService _presence;
         private readonly ILogger<ProximityHub> _logger;
 
-        public ProximityHub(RoomService rooms, ServerStats stats, ILogger<ProximityHub> logger)
+        public ProximityHub(RoomService rooms, ServerStats stats, PresenceService presence, ILogger<ProximityHub> logger)
         {
             _rooms  = rooms;
             _stats  = stats;
+            _presence = presence;
             _logger = logger;
         }
 
@@ -43,6 +45,7 @@ namespace LoLProximityChat.Server.Hubs
 
             var existing = _rooms.GetPlayerNames(gameId);
 
+            _presence.Set(Context.ConnectionId, discordUsername ?? "");
             await Groups.AddToGroupAsync(Context.ConnectionId, gameId);
             _rooms.AddPlayer(Context.ConnectionId, playerName, gameId, discordUsername ?? "");
 
@@ -70,6 +73,12 @@ namespace LoLProximityChat.Server.Hubs
             if (_rooms.SetDead(Context.ConnectionId, dead) is { } gameId)
                 await SendVolumesAsync(gameId);
         }
+
+        // The app says who it is on Discord as soon as it connects, before any game
+        public void SetDiscord(string discordUsername) => _presence.Set(Context.ConnectionId, discordUsername ?? "");
+
+        // Which of these Discord usernames (the asker's voice channel) have Rift Voice open
+        public List<string> WhoHasRiftVoice(List<string> discordUsernames) => _presence.Online(discordUsernames ?? new());
 
         // champion: Data Dragon key ("Zed"), team: "ORDER" or "CHAOS"; shown on /admin only
         public Task SetChampion(string champion, int skin, string team)
@@ -99,6 +108,7 @@ namespace LoLProximityChat.Server.Hubs
         public override async Task OnDisconnectedAsync(Exception? exception)
         {
             _stats.Disconnected(Context.ConnectionId);
+            _presence.Remove(Context.ConnectionId);
             if (_rooms.RemovePlayer(Context.ConnectionId, "lost") is (string gameId, string playerName))
             {
                 await Clients.Group(gameId).SendAsync("PlayerLeft", playerName);

@@ -18,6 +18,7 @@ public class TestModeTests
         builder.Services.AddSignalR();
         builder.Services.AddSingleton<RoomService>();
         builder.Services.AddSingleton<ServerStats>();
+        builder.Services.AddSingleton<PresenceService>();
         await using var app = builder.Build();
         app.MapHub<ProximityHub>("/proximity");
         await app.StartAsync();

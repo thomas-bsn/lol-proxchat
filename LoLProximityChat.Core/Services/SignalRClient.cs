@@ -113,6 +113,22 @@ namespace LoLProximityChat.Core.Services
             return true;
         }
 
+        // Lets the others' waiting screen show that this Discord user has Rift Voice open
+        public async Task<bool> SetDiscordAsync(string discordUsername)
+        {
+            if (_connection is null || _connection.State != HubConnectionState.Connected) return false;
+            await _connection.InvokeAsync("SetDiscord", discordUsername);
+            return true;
+        }
+
+        // Which of these Discord usernames have Rift Voice open; null when it cannot be known (offline, older server)
+        public async Task<List<string>?> WhoHasRiftVoiceAsync(IEnumerable<string> discordUsernames)
+        {
+            if (_connection is null || _connection.State != HubConnectionState.Connected) return null;
+            try { return await _connection.InvokeAsync<List<string>>("WhoHasRiftVoice", discordUsernames.ToList()); }
+            catch (Microsoft.AspNetCore.SignalR.HubException) { return null; } // a server from before this method
+        }
+
         public async Task LeaveGameAsync()
         {
             if (_connection is null || _connection.State != HubConnectionState.Connected) return;
