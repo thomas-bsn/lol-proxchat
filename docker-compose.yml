@@ -1,0 +1,14 @@
+# Rift Voice server, for a Forgeyard project (also runs as is with `docker compose up`, minus the HTTPS address).
+# Project variables to set in Forgeyard: DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET (Discord Developer Portal > OAuth2).
+# "Redeploy" pulls the latest image, published by CI on every push to main.
+services:
+  riftvoice:
+    image: ghcr.io/thomas-bsn/riftvoice-server:latest
+    environment:
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID}
+      DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET}
+      DISCORD_REDIRECT_URI: ${DISCORD_REDIRECT_URI:-http://localhost}
+    mem_limit: 256m
+    restart: unless-stopped
+    x-forgeyard:
+      expose: { port: 8080 } # https://riftvoice.<domain>: the app's CommunityServerUrl
