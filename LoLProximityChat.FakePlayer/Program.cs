@@ -9,7 +9,7 @@ catch (ArgumentException ex)
     return 1;
 }
 
-var serverUrl       = $"{opts.ServerUrl}/proximity?v=2"; // the server's MinClientVersion
+var serverUrl       = $"{opts.ServerUrl}/proximity?v=3"; // the server's MinClientVersion
 var gameId          = opts.Room;
 var playerName      = opts.Name;
 var discordUsername = opts.Discord; // doit être dans ton vocal Discord pour que son volume varie
@@ -42,7 +42,8 @@ await connection.StartAsync();
 Console.WriteLine($"[OK] Connecté à {serverUrl} — connectionId={connection.ConnectionId}");
 
 await connection.InvokeAsync("JoinGame", gameId, playerName, discordUsername);
-Console.WriteLine($"[OK] JoinGame envoyé → room {gameId}");
+await connection.InvokeAsync("SetChampion", opts.Champion, 0, "CHAOS");
+Console.WriteLine($"[OK] JoinGame envoyé → room {gameId} ({opts.Champion})");
 
 // Démarre juste à côté du centre de la map (position du mode test du client)
 float x = 7227f, y = 7400;

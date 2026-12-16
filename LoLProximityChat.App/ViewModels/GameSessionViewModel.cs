@@ -115,10 +115,12 @@ namespace LoLProximityChat.App.ViewModels
         }
 
         private bool? _sentDead; // the server forgets it on (re)join: null = send again
+        private string? _sentChampion; // same
 
         private void Rejoin()
         {
             _sentDead = null;
+            _sentChampion = null;
             if (_currentGameId != "" && _localPlayerName != "")
                 _signalR.JoinGameAsync(_currentGameId, _localPlayerName, MyDiscordUsername).LogErrors("Rejoin");
         }
@@ -215,6 +217,18 @@ namespace LoLProximityChat.App.ViewModels
                 await _signalR.SetDeadAsync(me.IsDead);
             }
 
+            // joined on the loading screen, before the live API knew the champion: send it now
+            if (_currentGameId != "" && state.LocalPlayer is { } local)
+            {
+                var champion = local.RawChampionName[(local.RawChampionName.LastIndexOf('_') + 1)..]; // Data Dragon key
+                var sent = $"{champion}/{local.SkinId}/{local.Team}";
+                if (sent != _sentChampion)
+                {
+                    _sentChampion = sent;
+                    await _signalR.SetChampionAsync(champion, local.SkinId, local.Team);
+                }
+            }
+
             if (gameId != null && !_modelLoaded)
             {
                 _modelLoaded = true;
@@ -272,6 +286,7 @@ namespace LoLProximityChat.App.ViewModels
             _localPlayerName = localName;
             _currentGameId = gameId;
             _sentDead = null;
+            _sentChampion = null;
             Console.WriteLine($"[JOIN] room {gameId}");
             Dispatcher.UIThread.Post(RoomPlayers.Clear); // the server sends ExistingPlayers for the new room
             await _signalR.JoinGameAsync(_currentGameId, _localPlayerName, MyDiscordUsername);
