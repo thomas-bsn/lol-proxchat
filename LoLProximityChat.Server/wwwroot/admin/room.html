@@ -31,6 +31,7 @@
       <button type="button" class="btn" data-kind="DEAD" aria-pressed="false">Deaths</button>
       <button type="button" class="btn" data-kind="JOIN" aria-pressed="false">Joins</button>
     </div>
+    <label class="row" style="gap:8px;font-size:14px;color:var(--text);cursor:pointer"><input type="checkbox" id="follow" checked style="width:18px;height:18px;accent-color:var(--green)">Auto-scroll</label>
     <button type="button" class="btn" id="pause" aria-pressed="false">Pause</button>
   </div>
   <div class="log" id="log" role="log" aria-live="off"></div>
@@ -70,10 +71,10 @@ function renderRoom(r) {
 function renderLog() {
   if (paused) return;
   const el = $("log");
-  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 30;
+  const top = el.scrollTop;
   el.innerHTML = lines.filter((l) => !kind || l.kind === kind || (kind === "JOIN" && l.kind === "LEAVE")).slice(-500)
     .map((l) => `<div><span class="time">${new Date(l.time).toLocaleTimeString()}</span> <span class="k-${esc(l.kind)}">${esc(l.kind.padEnd(6))}</span> ${esc(l.text)}</div>`).join("");
-  if (atBottom) el.scrollTop = el.scrollHeight;
+  el.scrollTop = $("follow").checked ? el.scrollHeight : top; // unchecked: stays where you are reading
 }
 
 async function tick() {
@@ -115,6 +116,7 @@ $("pause").onclick = () => {
   $("pause").textContent = paused ? "Resume" : "Pause";
   if (!paused) renderLog();
 };
+$("follow").onchange = () => { if ($("follow").checked) $("log").scrollTop = $("log").scrollHeight; };
 tick();
 setInterval(tick, 1000);
 </script>
