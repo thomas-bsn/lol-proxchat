@@ -41,8 +41,10 @@ public sealed class Hotkeys
         lock (_lock) _capture = null;
     }
 
-    // Every key or button, down or up, physical only (the hook drops injected input)
-    public void Input(int key, bool down)
+    // Every key or button, down or up, physical only (the hook drops injected input).
+    // held: the modifiers Windows says are down just before this event. A key-up the hook never saw (Win+L, UAC)
+    // would otherwise leave Ctrl stuck, and typing m / d in chat would toggle mute / deafen.
+    public void Input(int key, bool down, (bool Ctrl, bool Alt, bool Shift)? held = null)
     {
         key = Generic(key);
         Action<Hotkey>? captured = null;
@@ -51,6 +53,12 @@ public sealed class Hotkeys
         bool mute = false, deafen = false;
         lock (_lock)
         {
+            if (held is { } h)
+            {
+                Sync(VK_CONTROL, h.Ctrl);
+                Sync(VK_MENU, h.Alt);
+                Sync(VK_SHIFT, h.Shift);
+            }
             var repeat = down && !_down.Add(key);
             if (!down) _down.Remove(key);
             pressed = new Hotkey(key, _down.Contains(VK_CONTROL), _down.Contains(VK_MENU), _down.Contains(VK_SHIFT));
@@ -71,6 +79,12 @@ public sealed class Hotkeys
         if (talk is { } t) PushToTalkChanged?.Invoke(t);
         if (mute) MuteToggled?.Invoke();
         if (deafen) DeafenToggled?.Invoke();
+    }
+
+    void Sync(int modifier, bool isDown)
+    {
+        if (isDown) _down.Add(modifier);
+        else _down.Remove(modifier);
     }
 
     static bool Holds(Hotkey pressed, Hotkey wanted) =>

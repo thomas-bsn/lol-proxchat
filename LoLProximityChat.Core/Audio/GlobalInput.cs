@@ -19,7 +19,7 @@ public sealed class GlobalInput : IDisposable
     const uint LLKHF_INJECTED = 0x10, LLMHF_INJECTED = 0x01;
 
     readonly Hotkeys _keys;
-    readonly BlockingCollection<(int key, bool down)> _queue = new();
+    readonly BlockingCollection<(int key, bool down, (bool, bool, bool) held)> _queue = new();
     readonly HookProc _keyboardProc, _mouseProc; // kept alive: Windows holds only a pointer
     readonly Thread _hookThread, _worker;
     uint _hookThreadId;
@@ -75,9 +75,9 @@ public sealed class GlobalInput : IDisposable
 
     void Work()
     {
-        foreach (var (key, down) in _queue.GetConsumingEnumerable())
+        foreach (var (key, down, held) in _queue.GetConsumingEnumerable())
         {
-            try { _keys.Input(key, down); }
+            try { _keys.Input(key, down, held); }
             catch (Exception e) { Console.WriteLine($"[Keys] {e.Message}"); }
         }
     }
@@ -89,7 +89,7 @@ public sealed class GlobalInput : IDisposable
             var key = Marshal.PtrToStructure<KeyboardInput>(data);
             var down = (int)message is WM_KEYDOWN or WM_SYSKEYDOWN;
             if ((key.Flags & LLKHF_INJECTED) == 0 && (down || (int)message is WM_KEYUP or WM_SYSKEYUP))
-                _queue.TryAdd(((int)key.VkCode, down));
+                _queue.TryAdd(((int)key.VkCode, down, Held()));
         }
         return CallNextHookEx(IntPtr.Zero, code, message, data);
     }
@@ -107,10 +107,14 @@ public sealed class GlobalInput : IDisposable
                 _ => null,
             };
             if (key != null && (mouse.Flags & LLMHF_INJECTED) == 0)
-                _queue.TryAdd((key.Value, (int)message is WM_MBUTTONDOWN or WM_XBUTTONDOWN));
+                _queue.TryAdd((key.Value, (int)message is WM_MBUTTONDOWN or WM_XBUTTONDOWN, Held()));
         }
         return CallNextHookEx(IntPtr.Zero, code, message, data);
     }
+
+    // The real modifier state, read in the hook (before this event is applied): a lost key-up can't leave Ctrl stuck
+    static (bool, bool, bool) Held() =>
+        (GetAsyncKeyState(0x11) < 0, GetAsyncKeyState(0x12) < 0, GetAsyncKeyState(0x10) < 0); // Ctrl, Alt, Shift
 
     public void Dispose()
     {
@@ -137,6 +141,7 @@ public sealed class GlobalInput : IDisposable
     [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")] static extern int GetMessage(out Msg msg, IntPtr hwnd, uint min, uint max);
     [DllImport("user32.dll")] static extern bool PostThreadMessage(uint threadId, uint msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
     [DllImport("user32.dll")] static extern uint MapVirtualKey(uint code, uint mapType);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetKeyNameText(int lParam, StringBuilder text, int size);
     [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();

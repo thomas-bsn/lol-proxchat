@@ -85,4 +85,24 @@ public class HotkeysTests
         Assert.Equal(new Hotkey(M, Ctrl: true), captured);
         Assert.Equal(0, mute);
     }
+
+    [Fact]
+    public void A_lost_Ctrl_key_up_does_not_leave_Ctrl_stuck_when_the_hook_gives_the_real_modifier_state()
+    {
+        var keys = new Hotkeys();
+        var mute = 0;
+        keys.MuteToggled += () => mute++;
+        var none = (Ctrl: false, Alt: false, Shift: false);
+
+        keys.Input(LCtrl, true, none); // Ctrl down (not yet held before this event)
+        // Win+L or a UAC prompt: the hook never sees Ctrl go up
+        keys.Input(M, true, none); // typing "m" in chat, Windows says Ctrl is up
+        keys.Input(M, false, none);
+
+        Assert.Equal(0, mute);
+
+        keys.Input(LCtrl, true, none);
+        keys.Input(M, true, (Ctrl: true, Alt: false, Shift: false));
+        Assert.Equal(1, mute);
+    }
 }
