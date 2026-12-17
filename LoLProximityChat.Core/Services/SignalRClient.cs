@@ -9,20 +9,20 @@ namespace LoLProximityChat.Core.Services
         public string? LastError { get; private set; } // dernière erreur de connexion, affichée par le diagnostic
 
         // Bump when client and server stop understanding each other; the server turns away older clients
-        public const int ProtocolVersion = 3;
+        public const int ProtocolVersion = 4;
         public bool UpdateRequired { get; private set; }
 
-        public event Action<string, string>?                 OnPlayerJoined;
+        public event Action<string>?                         OnPlayerJoined;
         public event Action<string>?                         OnPlayerLeft;
         public event Action<Dictionary<string, float>>?      OnVolumesUpdated;
         public event Action<bool>?                           OnConnectionChanged;
         public event Action?                                 OnReconnected;
         public event Action<List<string>>?                   OnExistingPlayers;
-        public event Action<Dictionary<string, string>>?     OnDiscordMapping;
+        public event Action<string, string, string>?         OnSignalReceived; // from (Riot ID), kind, payload
 
         public SignalRClient(string serverUrl)
         {
-            _serverUrl = serverUrl;
+            _serverUrl = serverUrl.TrimEnd('/'); // "https://host/" would ask for //proximity: 404
         }
 
         public async Task ConnectAsync()
@@ -36,16 +36,16 @@ namespace LoLProximityChat.Core.Services
                     .Select(ms => TimeSpan.FromMilliseconds(ms)).ToArray())
                 .Build();
 
-            _connection.On<string, string>("PlayerJoined",
-                (name, discord) => OnPlayerJoined?.Invoke(name, discord));
+            _connection.On<string>("PlayerJoined",
+                name => OnPlayerJoined?.Invoke(name));
             _connection.On<string>("PlayerLeft",
                 name => OnPlayerLeft?.Invoke(name));
             _connection.On<Dictionary<string, float>>("VolumesUpdated",
                 volumes => OnVolumesUpdated?.Invoke(volumes));
             _connection.On<List<string>>("ExistingPlayers",
                 names => OnExistingPlayers?.Invoke(names));
-            _connection.On<Dictionary<string, string>>("DiscordMapping",
-                mapping => OnDiscordMapping?.Invoke(mapping));
+            _connection.On<string, string, string>("SignalReceived",
+                (from, kind, payload) => OnSignalReceived?.Invoke(from, kind, payload));
             var connection = _connection;
             _connection.On("UpdateRequired", () =>
             {
@@ -85,10 +85,10 @@ namespace LoLProximityChat.Core.Services
             Console.WriteLine("[SignalR] Impossible de se connecter après 5 tentatives.");
         }
 
-        public async Task JoinGameAsync(string gameId, string playerName, string discordUsername)
+        public async Task JoinGameAsync(string gameId, string playerName)
         {
             if (_connection is null || _connection.State != HubConnectionState.Connected) return;
-            await _connection.InvokeAsync("JoinGame", gameId, playerName, discordUsername);
+            await _connection.InvokeAsync("JoinGame", gameId, playerName);
         }
 
         // le serveur déduit room et pseudo de la connexion (fixés par JoinGameAsync)
@@ -113,20 +113,38 @@ namespace LoLProximityChat.Core.Services
             return true;
         }
 
-        // Lets the others' waiting screen show that this Discord user has Rift Voice open
-        public async Task<bool> SetDiscordAsync(string discordUsername)
+        // Lets the others' waiting screen show that this Riot ID ("GameName#TAG") has Rift Voice open
+        public async Task<bool> SetRiotIdAsync(string riotId)
         {
             if (_connection is null || _connection.State != HubConnectionState.Connected) return false;
-            await _connection.InvokeAsync("SetDiscord", discordUsername);
+            await _connection.InvokeAsync("SetRiotId", riotId);
             return true;
         }
 
-        // Which of these Discord usernames have Rift Voice open; null when it cannot be known (offline, older server)
-        public async Task<List<string>?> WhoHasRiftVoiceAsync(IEnumerable<string> discordUsernames)
+        // Which of these Riot IDs have Rift Voice open; null when it cannot be known (offline, older server)
+        public async Task<List<string>?> WhoHasRiftVoiceAsync(IEnumerable<string> riotIds)
         {
             if (_connection is null || _connection.State != HubConnectionState.Connected) return null;
-            try { return await _connection.InvokeAsync<List<string>>("WhoHasRiftVoice", discordUsernames.ToList()); }
+            try { return await _connection.InvokeAsync<List<string>>("WhoHasRiftVoice", riotIds.ToList()); }
             catch (Microsoft.AspNetCore.SignalR.HubException) { return null; } // a server from before this method
+        }
+
+        // WebRTC signaling to a player of this room; kind: "offer" | "answer" | "candidate".
+        // false: not connected when called, refused (other room, unknown kind, payload over 16 KB), or a server from before #43
+        public async Task<bool> SendSignalAsync(string toPlayer, string kind, string payload)
+        {
+            if (_connection is null || _connection.State != HubConnectionState.Connected) return false;
+            try { return await _connection.InvokeAsync<bool>("SendSignal", toPlayer, kind, payload); }
+            catch (Microsoft.AspNetCore.SignalR.HubException) { return false; }
+        }
+
+        // STUN + TURN servers for the voice peers (#44), the TURN credentials valid one day.
+        // null: not connected, not in a room, or a server from before #44
+        public async Task<List<IceServer>?> GetIceServersAsync()
+        {
+            if (_connection is null || _connection.State != HubConnectionState.Connected) return null;
+            try { return await _connection.InvokeAsync<List<IceServer>?>("GetIceServers"); }
+            catch (Microsoft.AspNetCore.SignalR.HubException) { return null; }
         }
 
         public async Task LeaveGameAsync()
@@ -141,4 +159,7 @@ namespace LoLProximityChat.Core.Services
                 await _connection.DisposeAsync();
         }
     }
+
+    // An ICE server as RTCIceServer takes it: Username and Credential only for TURN
+    public record IceServer(List<string> Urls, string? Username, string? Credential);
 }

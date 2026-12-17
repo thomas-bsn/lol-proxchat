@@ -1,7 +1,7 @@
 ﻿namespace LoLProximityChat.Server.Services
 {
     // What /admin sees of a player: never its coordinates, only whether it sent one
-    public record PlayerView(string Riot, string Discord, string Champion, int Skin, string Team, bool Dead, bool Positioned, DateTimeOffset Joined);
+    public record PlayerView(string Riot, string Champion, int Skin, string Team, bool Dead, bool Positioned, DateTimeOffset Joined);
     public record RoomView(string Code, bool Test, DateTimeOffset Started, List<PlayerView> Players);
     // Reason: "left" (the last player left the game), "lost" (its connection dropped), "restart" (server stopping)
     public record ClosedRoom(string Code, DateTimeOffset Started, DateTimeOffset Ended, string Reason, List<PlayerView> Players);
@@ -15,9 +15,9 @@
         private class Player
         {
             public required string ConnectionId;
-            public required string Discord;
             public required DateTimeOffset Joined;
             public (float x, float y)? Position; // null tant que le client n'en a pas envoyé
+            public DateTimeOffset PositionAt;
             public bool Dead; // a dead player is heard only by the dead
             public string Champion = ""; // Data Dragon key, e.g. "Zed"
             public int Skin;
@@ -47,7 +47,7 @@
 
         public RoomService(TimeProvider? time = null) => _time = time ?? TimeProvider.System;
 
-        public void AddPlayer(string connectionId, string playerName, string gameId, string discordUsername)
+        public void AddPlayer(string connectionId, string playerName, string gameId)
         {
             ClosedRoom? closed;
             lock (_lock)
@@ -59,7 +59,7 @@
                 // même pseudo dans la même room : reconnexion arrivée avant le OnDisconnected de l'ancienne connexion
                 if (room.Players.TryGetValue(playerName, out var previous))
                     _connections.Remove(previous.ConnectionId);
-                var player = new Player { ConnectionId = connectionId, Discord = discordUsername, Joined = now };
+                var player = new Player { ConnectionId = connectionId, Joined = now };
                 if (room.Seen.TryGetValue(playerName, out var seen)) // a reconnection keeps its champion
                     (player.Champion, player.Skin, player.Team) = (seen.Champion, seen.Skin, seen.Team);
                 room.Players[playerName] = room.Seen[playerName] = player;
@@ -115,13 +115,20 @@
             }
         }
 
-        // retourne le mapping LoL → Discord pour tous les joueurs de la room
-        public Dictionary<string, string> GetDiscordMapping(string gameId)
+        // In a room with at least one other player: someone to talk to
+        public bool HasPeers(string connectionId)
+        {
+            lock (_lock) return _connections.TryGetValue(connectionId, out var key) && _rooms[key.gameId].Players.Count >= 2;
+        }
+
+        // Signaling: the caller's Riot ID and the connection of toPlayer, only when both are in the same room
+        public (string from, string toConnectionId)? FindPeer(string connectionId, string toPlayer)
         {
             lock (_lock)
             {
-                if (!_rooms.TryGetValue(gameId, out var room)) return new();
-                return room.Players.Where(p => p.Value.Discord != "").ToDictionary(p => p.Key, p => p.Value.Discord);
+                if (!_connections.TryGetValue(connectionId, out var key) || key.playerName == toPlayer) return null;
+                if (!_rooms[key.gameId].Players.TryGetValue(toPlayer, out var peer)) return null;
+                return (key.playerName, peer.ConnectionId);
             }
         }
 
@@ -131,7 +138,8 @@
             lock (_lock)
             {
                 if (!_connections.TryGetValue(connectionId, out var key)) return null;
-                _rooms[key.gameId].Players[key.playerName].Position = (x, y);
+                var player = _rooms[key.gameId].Players[key.playerName];
+                (player.Position, player.PositionAt) = ((x, y), _time.GetUtcNow());
                 return key.gameId;
             }
         }
@@ -167,16 +175,15 @@
         {
             Dictionary<string, (string connectionId, (float x, float y) pos, bool dead)> positioned;
             List<string> unpositioned;
-            HashSet<string> audible; // players with a Discord account: the only ones a listener can hear
 
             lock (_lock)
             {
                 if (!_rooms.TryGetValue(gameId, out var room)) return new();
-                // un joueur sans position reçue n'est pas auditeur, et les autres l'entendent à 0
-                positioned   = room.Players.Where(p => p.Value.Position.HasValue)
+                // un joueur sans position reçue, ou dont la position est périmée, n'est pas auditeur, et les autres l'entendent à 0
+                var fresh    = _time.GetUtcNow() - StalePosition;
+                positioned   = room.Players.Where(p => p.Value.Position.HasValue && p.Value.PositionAt >= fresh)
                                    .ToDictionary(p => p.Key, p => (p.Value.ConnectionId, p.Value.Position!.Value, p.Value.Dead));
-                unpositioned = room.Players.Where(p => !p.Value.Position.HasValue).Select(p => p.Key).ToList();
-                audible      = room.Players.Where(p => p.Value.Discord != "").Select(p => p.Key).ToHashSet();
+                unpositioned = room.Players.Keys.Where(k => !positioned.ContainsKey(k)).ToList();
             }
 
             var result = new Dictionary<string, (string, Dictionary<string, float>)>();
@@ -187,15 +194,14 @@
                 var volumes = new Dictionary<string, float>();
                 foreach (var speaker in positioned)
                 {
-                    // a volume nobody can hear would only be a radar on that player's position
-                    if (speaker.Key == listener.Key || !audible.Contains(speaker.Key)) continue;
+                    if (speaker.Key == listener.Key) continue;
                     // the dead hear everyone nearby, the living don't hear the dead
                     var deadMuted = speaker.Value.dead && !listener.Value.dead;
                     var distance = Distance(listener.Value.pos, speaker.Value.pos);
                     volumes[speaker.Key] = deadMuted ? 0f : CalculateVolume(distance);
                     computed.Add((listener.Key, speaker.Key, distance, volumes[speaker.Key], deadMuted));
                 }
-                foreach (var speaker in unpositioned.Where(audible.Contains))
+                foreach (var speaker in unpositioned)
                     volumes[speaker] = 0f;
 
                 result[listener.Key] = (listener.Value.connectionId, volumes);
@@ -254,21 +260,25 @@
             new(code, code == TestRoom, room.Started, room.Players.Select(p => View(p.Key, p.Value)).ToList());
 
         private static PlayerView View(string name, Player p) =>
-            new(name, p.Discord, p.Champion, p.Skin, p.Team, p.Dead, p.Position.HasValue, p.Joined);
+            new(name, p.Champion, p.Skin, p.Team, p.Dead, p.Position.HasValue, p.Joined);
 
         private static float Distance((float x, float y) a, (float x, float y) b) =>
             MathF.Sqrt(MathF.Pow(a.x - b.x, 2) + MathF.Pow(a.y - b.y, 2));
 
-        // Full volume up close (the minimap tracker is off by a few hundred units, two champions side by side must
-        // still be at 100 %), then a smooth fade to silence a little past the edge of the screen.
-        public const float FullVolumeRange = 600f, MaxRange = 2200f;
+        // Adapted from LoLProxChat, server/src/volumes.ts STALE_POSITION_MS (commit 3d6c76b): a tracker that lost its
+        // icon stops sending, and an old position would keep its player audible where they no longer are (#54).
+        public static readonly TimeSpan StalePosition = TimeSpan.FromSeconds(5);
+
+        // Adapted from LoLProxChat, server/src/volumes.ts (commit 3d6c76b, 2026-10-17): 100 % up to a ranged trade in
+        // lane, then a quadratic fade to silence at a champion's sight range, the same for allies and enemies.
+        public const float FullVolumeRange = 900f, MaxRange = 1350f;
 
         public static float CalculateVolume(float distance)
         {
             if (distance <= FullVolumeRange) return 1f;
             if (distance >= MaxRange) return 0f;
             var t = (distance - FullVolumeRange) / (MaxRange - FullVolumeRange);
-            return 1f - t * t * (3f - 2f * t); // smoothstep: no sudden drop right after the full-volume zone
+            return 1f - t * t;
         }
     }
 }

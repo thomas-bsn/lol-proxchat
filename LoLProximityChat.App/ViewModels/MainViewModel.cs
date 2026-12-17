@@ -6,14 +6,17 @@ using CommunityToolkit.Mvvm.Input;
 using LoLProximityChat.App.Localization;
 using LoLProximityChat.Core.Models;
 using LoLProximityChat.Core.Services;
+using LoLProximityChat.Core.Voice;
 
 namespace LoLProximityChat.App.ViewModels
 {
     // Splash / Avatar are null until downloaded (or if unavailable): the card shows a team-tinted placeholder.
+    // Avatar: the summoner icon, known for players seen in our custom lobby (and us, from the League client).
     // Test mode: one avatar per player in the TEST room, us first
     public record TestPlayerCard(string Name, Bitmap? Avatar, bool IsLocal, bool IsTalking);
 
-    public record VoiceMemberCard(string Name, bool HasRiftVoice, Bitmap? Avatar);
+    // Waiting screen: a player of our custom lobby
+    public record LobbyPlayerCard(string Name, bool HasRiftVoice, Bitmap? Avatar);
 
     public record PlayerCard(string ChampionName, string SummonerName, bool IsDead, bool IsLocal, Bitmap? Splash, Bitmap? Avatar, bool IsTalking);
 
@@ -26,11 +29,16 @@ namespace LoLProximityChat.App.ViewModels
 
         public GameSessionViewModel Session  { get; }
         public SettingsViewModel    Settings { get; } = new();
+        public AudioViewModel       Voice    { get; } = new(); // mic, speakers and shortcuts, for the app's lifetime
 
         // ── Screen ────────────────────────────────────────────────────────────
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(IsFirstLaunch), nameof(IsWaiting), nameof(IsInGame), nameof(IsTestMode), nameof(IsProblem), nameof(ShowBackdrop))]
+        [NotifyPropertyChangedFor(nameof(IsFirstLaunch), nameof(IsWaiting), nameof(IsInGame), nameof(IsTestMode), nameof(IsProblem), nameof(ShowBackdrop), nameof(ShowVoiceBar))]
         private AppScreen _screen = AppScreen.Waiting;
+
+        partial void OnScreenChanged(AppScreen value) => UpdateMicOpen();
+        // The mic is only open in a room, in the settings, or on the first launch (its level bar)
+        private void UpdateMicOpen() => Voice.Audio.SettingsOpen = IsSettingsOpen || IsFirstLaunch;
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(ProblemTitle), nameof(ProblemCause), nameof(ProblemFix))]
@@ -41,32 +49,37 @@ namespace LoLProximityChat.App.ViewModels
         public bool IsInGame      => Screen == AppScreen.InGame;
         public bool IsTestMode    => Screen == AppScreen.TestMode;
         public bool ShowBackdrop  => IsWaiting || IsTestMode;
+        public bool ShowVoiceBar  => IsInGame || IsTestMode; // the top bar's mic and deafen
         public bool IsProblem     => Screen == AppScreen.Problem;
 
         [ObservableProperty] private bool _isSettingsOpen;
 
-        // Settings > Discord row
-        [ObservableProperty] private bool _isDiscordLinked;
-        [ObservableProperty] private string _discordAccountText = "";
-
         // Live API says we are in a game (the screen may still show a problem)
         private bool _lolInGame;
 
-        // ── Waiting screen status lines ───────────────────────────────────────
-        [ObservableProperty] private string _discordStatusText = "";
-        [ObservableProperty] private string _voiceStatusText   = "—";
-        [ObservableProperty] private string _serverStatusText  = "";
-        [ObservableProperty] private bool _discordOk;
-        [ObservableProperty] private bool _voiceOk;
+        // ── Waiting screen status dots and lobby ──────────────────────────────
+        [ObservableProperty] private string _micStatusText    = "";
+        [ObservableProperty] private string _serverStatusText = "";
+        [ObservableProperty] private bool _micOk;
         [ObservableProperty] private bool _serverOk;
-        [ObservableProperty] private IReadOnlyList<VoiceMemberCard> _voiceMembers = [];
-        [ObservableProperty] private string _voiceHeader = "";
+        [ObservableProperty] private IReadOnlyList<LobbyPlayerCard> _lobbyPlayers = [];
+        [ObservableProperty] private string _lobbyHeader = "";
+        public bool HasLobby => LobbyPlayers.Count > 0;
+        partial void OnLobbyPlayersChanged(IReadOnlyList<LobbyPlayerCard> value) => OnPropertyChanged(nameof(HasLobby));
 
-        // Link Discord popup: a loading state until Discord authenticates, then the failure and its cause if any
-        [ObservableProperty] private bool _isLinking;
-        [ObservableProperty] private bool _isLinkFailed;
-        [ObservableProperty] private string _linkFailCause = "";
-        [ObservableProperty] private string _linkFailDetail = "";
+        private LobbyState? _lobby; // last custom lobby seen, null = none
+        // Summoner icons by Riot ID: from the lobby, kept for the game that follows (the Live API has none). UI thread only.
+        private readonly Dictionary<string, int> _iconIds = new(StringComparer.OrdinalIgnoreCase);
+        private Bitmap? Icon(string riotId) => _iconIds.TryGetValue(riotId, out var id) ? Art(CardArt.SummonerIconUrls(id)) : null;
+
+        // ── First launch: mic and mode (#41 mockup, screen 1) ─────────────────
+        [ObservableProperty] private IReadOnlyList<MicChoice> _mics = [];
+        [ObservableProperty] private MicChoice? _selectedMic;
+        [ObservableProperty] private bool _isPushToTalk = true;
+        partial void OnSelectedMicChanged(MicChoice? value) => Voice.Audio.Microphone = value?.Id; // first launch: the level bar follows the choice
+
+        [RelayCommand] private void PickPushToTalk() => IsPushToTalk = true;
+        [RelayCommand] private void PickVoiceActivity() => IsPushToTalk = false;
 
         // ── In game ───────────────────────────────────────────────────────────
         [ObservableProperty] private IReadOnlyList<PlayerCard> _allies  = [];
@@ -84,9 +97,7 @@ namespace LoLProximityChat.App.ViewModels
         {
             var me = Session.LocalPlayerName;
             var players = Session.RoomPlayers.Prepend(me)
-                .Select(name => new TestPlayerCard(name,
-                    (name == me ? Session.DiscordUser : Session.FindVoiceUser(name)) is { } user ? Art([CardArt.AvatarUrl(user)]) : null,
-                    name == me, Session.IsTalking(name)))
+                .Select(name => new TestPlayerCard(name, Icon(name), name == me, Session.IsTalking(name)))
                 .ToList();
             if (!players.SequenceEqual(TestPlayers)) TestPlayers = players;
         }
@@ -94,27 +105,21 @@ namespace LoLProximityChat.App.ViewModels
         // ── Problem ───────────────────────────────────────────────────────────
         public string ProblemTitle => Problem switch
         {
-            AppProblem.DiscordClosed     => Loc.T("DiscordClosedTitle"),
             AppProblem.ServerUnreachable => Loc.T("ServerUnreachableTitle"),
-            AppProblem.NotInVoiceChannel => Loc.T("NotInVoiceTitle"),
             AppProblem.UpdateRequired    => Loc.T("UpdateRequiredTitle"),
             _ => ""
         };
 
         public string ProblemCause => Problem switch
         {
-            AppProblem.DiscordClosed     => Loc.T("DiscordClosedCause"),
             AppProblem.ServerUnreachable => Session.ServerError ?? Loc.T("ServerUnreachableCause"), // raw error: technical, not translated
-            AppProblem.NotInVoiceChannel => Loc.T("NotInVoiceCause"),
             AppProblem.UpdateRequired    => Loc.T("UpdateRequiredCause"),
             _ => ""
         };
 
         public string ProblemFix => Problem switch
         {
-            AppProblem.DiscordClosed     => Loc.T("DiscordClosedFix"),
             AppProblem.ServerUnreachable => Loc.T("ServerUnreachableFix"),
-            AppProblem.NotInVoiceChannel => Loc.T("NotInVoiceFix"),
             AppProblem.UpdateRequired    => Loc.T("UpdateRequiredFix"),
             _ => ""
         };
@@ -126,14 +131,13 @@ namespace LoLProximityChat.App.ViewModels
 
         public MainViewModel()
         {
-            Session = new GameSessionViewModel(_signalR);
-            Session.DiscordLinkChanged += Refresh;
+            Session = new GameSessionViewModel(_signalR, Voice.Audio);
+            Session.RoomPlayers.CollectionChanged += (_, _) => { if (IsTestMode) UpdateTestPlayers(); };
             Session.TalkingChanged += () =>
             {
-                if (_lolInGame && _lastState is { } s) UpdateCards(s);
-                else if (IsTestMode) UpdateTestPlayers();
+                if (IsTestMode) UpdateTestPlayers();
+                if (_lastState != null) UpdateCards(_lastState); // the ring follows the voice, not the Live API's polls
             };
-            Session.RoomPlayers.CollectionChanged += (_, _) => { if (IsTestMode) UpdateTestPlayers(); };
 
             _poller.OnGameStarted  += () => Dispatcher.UIThread.Post(() => { _lolInGame = true; Refresh(); });
             _poller.OnGameEnded    += () => Dispatcher.UIThread.Post(() => OnGameEndedAsync().LogErrors("Game end"));
@@ -149,7 +153,11 @@ namespace LoLProximityChat.App.ViewModels
                 Refresh();
             };
 
-            _refreshTimer.Tick += (_, _) => { Session.UpdatePresenceAsync().LogErrors("Presence"); Refresh(); };
+            _refreshTimer.Tick += (_, _) =>
+            {
+                Session.UpdatePresenceAsync(_lobbyPoller.LocalSummoner?.RiotId, _lobby?.Members ?? []).LogErrors("Presence");
+                Refresh();
+            };
             _refreshTimer.Start();
             _ = Session.StartAsync();
             Refresh();
@@ -158,17 +166,22 @@ namespace LoLProximityChat.App.ViewModels
         // Called every second and on every game/link event: recomputes the screen and the status lines.
         private void Refresh()
         {
+            var config = AppConfig.Load();
             var (screen, problem) = ScreenRules.Pick(new AppStatus(
-                DiscordLinked:     Session.DiscordLinked,
+                VoiceChosen:       config.VoiceMode != null,
                 ConnectionChecked: Session.ConnectionChecked,
-                DiscordRunning:    Session.DiscordRunning,
                 ServerConnected:   Session.ServerConnected,
-                InVoiceChannel:    Session.InVoiceChannel,
                 InGame:            _lolInGame,
                 TestMode:          Session.IsTestMode,
                 UpdateRequired:    Session.UpdateRequired));
             Screen  = screen;
             Problem = problem;
+            if (IsFirstLaunch && Mics.Count == 0)
+            {
+                Mics = MicDevices.List(Loc.T("DefaultMic"));
+                SelectedMic = Mics[0];
+            }
+            if (_lobbyPoller.LocalSummoner is { IconId: { } myIcon } local) _iconIds[local.RiotId] = myIcon;
             if (IsTestMode) UpdateTestPlayers();
             if (IsFirstLaunch || IsWaiting || IsTestMode) // these screens show the splash art wall
             {
@@ -178,77 +191,55 @@ namespace LoLProximityChat.App.ViewModels
             OnPropertyChanged(nameof(ProblemCause)); // the server error text can change without the problem changing
             OnPropertyChanged(nameof(LocalPlayerName));
 
-            IsDiscordLinked = Session.DiscordLinked;
-            DiscordAccountText = Session.DiscordUser?.Username ?? Loc.T(Session.DiscordLinked ? "Linked" : "NotLinked");
-            DiscordOk = Session.DiscordRunning;
-            DiscordStatusText = Session.DiscordStatus;
             ServerOk = Session.ServerConnected;
             ServerStatusText = Loc.T(Session.ServerConnected ? "Connected"
                              : Session.ConnectionChecked ? "Unreachable" : "Connecting");
-            VoiceOk = Session.InVoiceChannel == true;
-            VoiceStatusText = Session.InVoiceChannel switch
+            if (IsWaiting)
             {
-                true  => Loc.T("VoiceCount", Session.VoiceMemberNames.Count),
-                false => Loc.T("NotInVoiceChannel"),
-                null  => "—"
-            };
-            var members = ScreenRules.VoiceRoster(
-                    Session.VoiceMemberNames, Session.RoomDiscordNames, Session.MyDiscordUsername)
-                .Select(m => new VoiceMemberCard(m.Name, m.HasRiftVoice,
-                    Session.FindVoiceMember(m.Name) is { } user ? Art([CardArt.AvatarUrl(user)]) : null))
-                .ToList();
-            if (!members.SequenceEqual(VoiceMembers)) VoiceMembers = members;
-            VoiceHeader = $"{Loc.T("InYourVoiceChannel")} · {members.Count}";
-
-            if (IsLinking) UpdateLinkProgress();
+                var mic = MicDevices.NameOf(config.MicDeviceId);
+                MicOk = mic != null;
+                MicStatusText = mic ?? Loc.T("MicNotFound");
+            }
+            var players = _lobby is { } lobby
+                ? ScreenRules.LobbyRoster(lobby.Members, Session.OnlineRiotIds, lobby.LocalName)
+                    .Select(p => new LobbyPlayerCard(p.RiotId, p.HasRiftVoice, Icon(p.RiotId))).ToList()
+                : [];
+            if (!players.SequenceEqual(LobbyPlayers)) LobbyPlayers = players;
+            LobbyHeader = $"{Loc.T("InYourLobby")} · {players.Count}";
 
             RoomText = Session.CurrentGameId == "" ? "" : Loc.T("Room", Session.CurrentGameId);
             DiagnosticText = Session.DiagnosticText + "\n" + Loc.T("DiagLobby", _lobbyPoller.Status);
         }
 
         // ── Commands ──────────────────────────────────────────────────────────
-        // Opens Discord's authorization popup; the screen moves on once Discord accepts
+        // "Let's go": saves the mic and the mode; the next refresh leaves the first launch screen
         [RelayCommand]
-        private async Task LinkDiscord()
+        private void Start()
         {
-            IsLinkFailed = false;
-            IsLinking = true;
-            await Session.LinkDiscordAsync();
-            Refresh();
-        }
-
-        // Still waiting on Discord or the server: keep loading. Otherwise close the popup, or show why it failed.
-        private void UpdateLinkProgress()
-        {
-            var key = Session.DiscordStatusKey;
-            if (key is "DiscordWaitingAuth" or "DiscordNotConnected") return;
-            IsLinking = false;
-            if (key == "DiscordAuthorized") return;
-            LinkFailCause  = Loc.T(key + "Cause", AppConfig.Load().ServerUrl);
-            LinkFailDetail = Session.DiscordStatus;
-            IsLinkFailed = true;
-        }
-
-        [RelayCommand]
-        private void CloseLink() => IsLinking = IsLinkFailed = false;
-
-        [RelayCommand]
-        private async Task UnlinkDiscord()
-        {
-            await Session.UnlinkDiscordAsync();
-            IsSettingsOpen = false;
+            var config = AppConfig.Load();
+            config.MicDeviceId = SelectedMic?.Id;
+            config.VoiceMode = IsPushToTalk ? TalkMode.PushToTalk : TalkMode.VoiceActivity;
+            config.Save();
+            Voice.Audio.Microphone = config.MicDeviceId;
+            Voice.IsVoiceActivity = !IsPushToTalk;
             Refresh();
         }
 
         [RelayCommand]
-        private void ToggleSettings() => IsSettingsOpen = !IsSettingsOpen;
+        private void ToggleSettings()
+        {
+            IsSettingsOpen = !IsSettingsOpen;
+            UpdateMicOpen();
+            if (IsSettingsOpen) Voice.RefreshDevices();
+            else Voice.CancelCapture();
+        }
 
         [RelayCommand]
         private async Task TryWithoutLeague()
         {
             if (IsBusy || _lolInGame || !CanTest) return;
             IsBusy = true;
-            try { await Session.StartTestModeAsync(); }
+            try { await Session.StartTestModeAsync(_lobbyPoller.LocalSummoner?.RiotId); }
             finally { IsBusy = false; Refresh(); }
         }
 
@@ -274,6 +265,7 @@ namespace LoLProximityChat.App.ViewModels
         private async Task OnGameEndedAsync()
         {
             _lolInGame = false;
+            _lastState = null;
             Allies  = [];
             Enemies = [];
             await Session.OnGameEndedAsync();
@@ -303,6 +295,8 @@ namespace LoLProximityChat.App.ViewModels
 
         private async Task OnLobbyChangedAsync(LobbyState? lobby)
         {
+            _lobby = lobby;
+            if (lobby != null) foreach (var (riotId, icon) in lobby.IconIds) _iconIds[riotId] = icon;
             if (_lolInGame || _handlingState) return;
             _handlingState = true;
             try
@@ -313,7 +307,7 @@ namespace LoLProximityChat.App.ViewModels
             finally { _handlingState = false; }
         }
 
-        private GameState? _lastState;
+        private GameState? _lastState; // the cards' last game state, redrawn when someone starts or stops talking
 
         private void UpdateCards(GameState state)
         {
@@ -325,7 +319,7 @@ namespace LoLProximityChat.App.ViewModels
                 // Talking on allies only: on an enemy it would reveal a player hidden in the fog of war
                 .Select(p => new PlayerCard(p.ChampionName, p.Name, p.IsDead, p.IsLocalPlayer,
                     Splash(p),
-                    Session.FindVoiceUser(p.Name) is { } user ? Art([CardArt.AvatarUrl(user)]) : null,
+                    Icon(p.Name),
                     // the living don't hear the dead: only a dead player sees them talk
                     mine && (!p.IsDead || meDead) && Session.IsTalking(p.Name)))
                 .ToList();
@@ -417,6 +411,7 @@ namespace LoLProximityChat.App.ViewModels
             _poller.Dispose();
             _lobbyPoller.Dispose();
             await Session.DisposeAsync();
+            Voice.Dispose();
         }
     }
 }

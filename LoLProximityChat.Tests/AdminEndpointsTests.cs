@@ -22,8 +22,6 @@ public class AdminEndpointsTests : IDisposable
     {
         var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
-            b.UseSetting("DISCORD_CLIENT_ID", "id");
-            b.UseSetting("DISCORD_CLIENT_SECRET", "secret");
             b.UseSetting("DATA_DIR", _dir);
             b.UseSetting("ADMIN_USERNAME", admin ? "admin" : "");
             b.UseSetting("ADMIN_PASSWORD", admin ? "correct horse" : "");
@@ -109,7 +107,7 @@ public class AdminEndpointsTests : IDisposable
         var client = Client(server);
         await Login(client, "correct horse");
         var rooms = server.Services.GetRequiredService<RoomService>();
-        for (var i = 0; i < 12; i++) rooms.AddPlayer($"c{i}", $"P{i}#EUW", $"ROOM{i}", "");
+        for (var i = 0; i < 12; i++) rooms.AddPlayer($"c{i}", $"P{i}#EUW", $"ROOM{i}");
         rooms.UpdatePosition("c0", 4321, 8765);
         rooms.SetChampion("c3", "Zed", 0, "ORDER");
 
@@ -133,8 +131,8 @@ public class AdminEndpointsTests : IDisposable
         var client = Client(server);
         await Login(client, "correct horse");
         var rooms = server.Services.GetRequiredService<RoomService>();
-        rooms.AddPlayer("a", "Alice#EUW", "54F81B7B", "alice");
-        rooms.AddPlayer("t", "Tester", RoomService.TestRoom, "");
+        rooms.AddPlayer("a", "Alice#EUW", "54F81B7B");
+        rooms.AddPlayer("t", "Tester", RoomService.TestRoom);
         rooms.RemovePlayer("a");
         rooms.RemovePlayer("t");
 

@@ -1,11 +1,11 @@
-public record FakePlayerArgs(string ServerUrl, string Room, string Name, string Discord, string Champion = "Garen", string Team = "CHAOS")
+public record FakePlayerArgs(string ServerUrl, string Room, string Name, string Champion = "Garen", string Team = "CHAOS")
 {
     public const string Usage =
-        "Usage : FakePlayer [--server <url>] [--room <id>] [--name <pseudo LoL>] [--discord <username Discord>] [--champion <clé Data Dragon, ex. Zed>] [--team ORDER|CHAOS]";
+        "Usage : FakePlayer [--server <url>] [--room <id>] [--name <pseudo LoL>] [--champion <clé Data Dragon, ex. Zed>] [--team ORDER|CHAOS]";
 
     public static FakePlayerArgs Parse(string[] args)
     {
-        var a = new FakePlayerArgs("http://localhost:5128", "TEST", "FakePlayer#TEST", "");
+        var a = new FakePlayerArgs("http://localhost:5128", "TEST", "FakePlayer#TEST");
         for (int i = 0; i < args.Length; i += 2)
         {
             if (i + 1 >= args.Length) throw new ArgumentException($"Valeur manquante pour {args[i]}");
@@ -15,7 +15,6 @@ public record FakePlayerArgs(string ServerUrl, string Room, string Name, string 
                 "--server"  => a with { ServerUrl = v },
                 "--room"    => a with { Room = v },
                 "--name"    => a with { Name = v },
-                "--discord" => a with { Discord = v },
                 "--champion" => a with { Champion = v },
                 "--team"     => a with { Team = v },
                 _ => throw new ArgumentException($"Option inconnue : {args[i]}")

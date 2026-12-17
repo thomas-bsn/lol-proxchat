@@ -2,7 +2,7 @@ using Microsoft.Data.Sqlite;
 
 namespace LoLProximityChat.Server.Services
 {
-    public record HistoryPlayer(string Riot, string Discord, string Champion, string Team);
+    public record HistoryPlayer(string Riot, string Champion, string Team);
     public record HistoryGame(long Id, string Code, DateTimeOffset Started, DateTimeOffset Ended, string Reason, List<HistoryPlayer> Players);
     public record HistoryStats(int Today, int Week, double AverageMinutes, int PlayersSeen);
 
@@ -23,6 +23,7 @@ namespace LoLProximityChat.Server.Services
             Execute("""
                 CREATE TABLE IF NOT EXISTS games (id INTEGER PRIMARY KEY, code TEXT NOT NULL, started INTEGER NOT NULL, ended INTEGER NOT NULL, reason TEXT NOT NULL);
                 CREATE INDEX IF NOT EXISTS games_ended ON games (ended);
+                -- discord: from the Discord days, written "" since #48 (files from back then have it NOT NULL)
                 CREATE TABLE IF NOT EXISTS players (game_id INTEGER NOT NULL REFERENCES games (id) ON DELETE CASCADE, riot TEXT NOT NULL, discord TEXT NOT NULL, champion TEXT NOT NULL, team TEXT NOT NULL);
                 CREATE INDEX IF NOT EXISTS players_game ON players (game_id);
                 """);
@@ -75,19 +76,17 @@ namespace LoLProximityChat.Server.Services
                 if (resumed != null) // a player back after the cut is already there: refresh what may have arrived since
                 {
                     using var update = connection.CreateCommand();
-                    update.CommandText = "UPDATE players SET discord = $discord, champion = CASE WHEN $champion = '' THEN champion ELSE $champion END, team = CASE WHEN $team = '' THEN team ELSE $team END WHERE game_id = $id AND riot = $riot";
+                    update.CommandText = "UPDATE players SET champion = CASE WHEN $champion = '' THEN champion ELSE $champion END, team = CASE WHEN $team = '' THEN team ELSE $team END WHERE game_id = $id AND riot = $riot";
                     update.Parameters.AddWithValue("$id", id);
                     update.Parameters.AddWithValue("$riot", p.Riot);
-                    update.Parameters.AddWithValue("$discord", p.Discord);
                     update.Parameters.AddWithValue("$champion", p.Champion);
                     update.Parameters.AddWithValue("$team", p.Team);
                     if (update.ExecuteNonQuery() > 0) continue;
                 }
                 using var player = connection.CreateCommand();
-                player.CommandText = "INSERT INTO players (game_id, riot, discord, champion, team) VALUES ($id, $riot, $discord, $champion, $team)";
+                player.CommandText = "INSERT INTO players (game_id, riot, discord, champion, team) VALUES ($id, $riot, '', $champion, $team)";
                 player.Parameters.AddWithValue("$id", id);
                 player.Parameters.AddWithValue("$riot", p.Riot);
-                player.Parameters.AddWithValue("$discord", p.Discord);
                 player.Parameters.AddWithValue("$champion", p.Champion);
                 player.Parameters.AddWithValue("$team", p.Team);
                 player.ExecuteNonQuery();
@@ -99,12 +98,12 @@ namespace LoLProximityChat.Server.Services
         public void Purge() =>
             Execute("DELETE FROM games WHERE ended < $limit", ("$limit", (_time.GetUtcNow() - Kept).ToUnixTimeMilliseconds()));
 
-        // Newest first; q matches a Riot ID, a Discord name or a champion
+        // Newest first; q matches a Riot ID or a champion
         public (int total, List<HistoryGame> games) Query(string? q, int page, int size)
         {
             using var connection = Open();
             var filter = string.IsNullOrWhiteSpace(q) ? "" :
-                "WHERE EXISTS (SELECT 1 FROM players p WHERE p.game_id = g.id AND (lower(p.riot) LIKE $q ESCAPE '\\' OR lower(p.discord) LIKE $q ESCAPE '\\' OR lower(p.champion) LIKE $q ESCAPE '\\'))";
+                "WHERE EXISTS (SELECT 1 FROM players p WHERE p.game_id = g.id AND (lower(p.riot) LIKE $q ESCAPE '\\' OR lower(p.champion) LIKE $q ESCAPE '\\'))";
             var like = "%" + (q ?? "").Trim().ToLowerInvariant().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
 
             using var count = connection.CreateCommand();
@@ -128,11 +127,11 @@ namespace LoLProximityChat.Server.Services
             foreach (var game in games)
             {
                 using var players = connection.CreateCommand();
-                players.CommandText = "SELECT riot, discord, champion, team FROM players WHERE game_id = $id ORDER BY rowid";
+                players.CommandText = "SELECT riot, champion, team FROM players WHERE game_id = $id ORDER BY rowid";
                 players.Parameters.AddWithValue("$id", game.Id);
                 using var reader = players.ExecuteReader();
                 while (reader.Read())
-                    game.Players.Add(new HistoryPlayer(reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3)));
+                    game.Players.Add(new HistoryPlayer(reader.GetString(0), reader.GetString(1), reader.GetString(2)));
             }
             return (total, games);
         }

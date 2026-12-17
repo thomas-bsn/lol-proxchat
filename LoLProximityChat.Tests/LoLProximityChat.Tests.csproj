@@ -10,10 +10,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Concentus" Version="2.2.3" />
     <PackageReference Include="coverlet.collector" Version="6.0.0" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.11" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="8.0.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
+    <PackageReference Include="SIPSorcery" Version="10.0.22" />
     <PackageReference Include="xunit" Version="2.5.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3" />
   </ItemGroup>
@@ -36,7 +38,9 @@
     <Compile Include="..\LoLProximityChat.Core\Services\AppLanguage.cs" Link="Linked\AppLanguage.cs" />
     <Compile Include="..\LoLProximityChat.Core\Services\CardArt.cs" Link="Linked\CardArt.cs" />
     <Compile Include="..\LoLProximityChat.Core\Services\MinimapLayout.cs" Link="Linked\MinimapLayout.cs" />
-    <Compile Include="..\LoLProximityChat.Core\Audio\DiscordRpcService.cs" Link="Linked\DiscordRpcService.cs" />
+    <Compile Include="..\LoLProximityChat.Core\Services\VoicePeers.cs" Link="Linked\VoicePeers.cs" />
+    <Compile Include="..\LoLProximityChat.Core\Services\TaskLog.cs" Link="Linked\TaskLog.cs" />
+    <Compile Include="..\LoLProximityChat.Core\Voice\*.cs" Link="Linked\Voice\%(Filename)%(Extension)" />
     <Compile Include="..\LoLProximityChat.FakePlayer\FakePlayerArgs.cs" Link="Linked\FakePlayerArgs.cs" />
   </ItemGroup>
 

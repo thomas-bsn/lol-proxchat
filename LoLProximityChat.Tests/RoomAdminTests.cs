@@ -15,8 +15,8 @@ public class RoomAdminTests
     public void Snapshot_shows_dead_and_unpositioned_players_without_coordinates()
     {
         var rooms = new RoomService();
-        rooms.AddPlayer("a", "Alice#EUW", "ROOM", "alice");
-        rooms.AddPlayer("b", "Bob#EUW", "ROOM", "");
+        rooms.AddPlayer("a", "Alice#EUW", "ROOM");
+        rooms.AddPlayer("b", "Bob#EUW", "ROOM");
         rooms.UpdatePosition("a", 1234, 5678);
         rooms.SetDead("a", true);
         rooms.SetChampion("a", "Zed", 29, "ORDER");
@@ -37,9 +37,9 @@ public class RoomAdminTests
     {
         var time = new ManualTime();
         var rooms = new RoomService(time);
-        rooms.AddPlayer("a", "A", "OLD", "");
+        rooms.AddPlayer("a", "A", "OLD");
         time.Advance(TimeSpan.FromMinutes(1));
-        rooms.AddPlayer("b", "B", RoomService.TestRoom, "");
+        rooms.AddPlayer("b", "B", RoomService.TestRoom);
         Assert.Equal([RoomService.TestRoom, "OLD"], rooms.Snapshot().Select(r => r.Code));
         Assert.True(rooms.GetRoom(RoomService.TestRoom)!.Test);
     }
@@ -48,11 +48,11 @@ public class RoomAdminTests
     public void Champion_survives_a_reconnection()
     {
         var rooms = new RoomService();
-        rooms.AddPlayer("a", "A", "ROOM", "");
-        rooms.AddPlayer("b", "B", "ROOM", "");
+        rooms.AddPlayer("a", "A", "ROOM");
+        rooms.AddPlayer("b", "B", "ROOM");
         rooms.SetChampion("a", "Ahri", 0, "CHAOS");
         rooms.RemovePlayer("a", "lost");
-        rooms.AddPlayer("a2", "A", "ROOM", "");
+        rooms.AddPlayer("a2", "A", "ROOM");
         Assert.Equal("Ahri", rooms.GetRoom("ROOM")!.Players.Single(p => p.Riot == "A").Champion);
     }
 
@@ -60,8 +60,8 @@ public class RoomAdminTests
     public void Log_records_joins_deaths_and_leaves_after_an_id()
     {
         var rooms = new RoomService();
-        rooms.AddPlayer("a", "A", "ROOM", "");
-        rooms.AddPlayer("b", "B", "ROOM", "");
+        rooms.AddPlayer("a", "A", "ROOM");
+        rooms.AddPlayer("b", "B", "ROOM");
         rooms.SetDead("a", true);
         rooms.SetDead("a", true); // unchanged: no second line
         rooms.RemovePlayer("b", "lost");
@@ -77,10 +77,10 @@ public class RoomAdminTests
     {
         var time = new ManualTime();
         var rooms = new RoomService(time);
-        rooms.AddPlayer("a", "A", "ROOM", "a");
-        rooms.AddPlayer("b", "B", "ROOM", "b");
+        rooms.AddPlayer("a", "A", "ROOM");
+        rooms.AddPlayer("b", "B", "ROOM");
         rooms.UpdatePosition("a", 0, 0);
-        rooms.UpdatePosition("b", 1750, 0);
+        rooms.UpdatePosition("b", 1125, 0);
         rooms.SetDead("b", true);
 
         rooms.ComputeVolumes("ROOM");
@@ -90,25 +90,25 @@ public class RoomAdminTests
 
         var volumes = rooms.GetLog("ROOM", 0)!.Where(l => l.Kind == "VOLUME").Select(l => l.Text).ToList();
         Assert.Equal(4, volumes.Count); // 2 pairs × 2 seconds
-        Assert.Contains("B hears A: 1750 units → 19 %", volumes);
-        Assert.Contains("A hears B: 1750 units → 0 % (speaker dead)", volumes);
+        Assert.Contains("B hears A: 1125 units → 75 %", volumes);
+        Assert.Contains("A hears B: 1125 units → 0 % (speaker dead)", volumes);
     }
 
     [Theory]
     [InlineData(0, 1f)]
-    [InlineData(600, 1f)]     // side by side, even with the tracker a little off
-    [InlineData(1400, 0.5f)]  // halfway through the fade
-    [InlineData(2200, 0f)]    // a little past the edge of the screen
+    [InlineData(900, 1f)]     // a ranged trade in lane, even with the tracker a little off
+    [InlineData(1125, 0.75f)] // halfway through the fade: 1 - 0.5²
+    [InlineData(1350, 0f)]    // a champion's sight range
     [InlineData(3500, 0f)]
-    public void Volume_is_full_up_close_and_fades_out_at_2200_units(float distance, float expected) =>
+    public void Volume_is_full_up_close_and_fades_out_at_1350_units(float distance, float expected) =>
         Assert.Equal(expected, RoomService.CalculateVolume(distance), 3);
 
     [Fact]
     public void Log_keeps_the_last_500_lines()
     {
         var rooms = new RoomService();
-        rooms.AddPlayer("keep", "Keeper", "ROOM", "");
-        for (var i = 0; i < 300; i++) { rooms.AddPlayer($"c{i}", "P" + i, "ROOM", ""); rooms.RemovePlayer($"c{i}"); }
+        rooms.AddPlayer("keep", "Keeper", "ROOM");
+        for (var i = 0; i < 300; i++) { rooms.AddPlayer($"c{i}", "P" + i, "ROOM"); rooms.RemovePlayer($"c{i}"); }
         var log = rooms.GetLog("ROOM", 0)!;
         Assert.Equal(RoomService.LogCapacity, log.Count);
         Assert.Equal("P299 left", log[^1].Text);
@@ -119,7 +119,7 @@ public class RoomAdminTests
     {
         var time = new ManualTime();
         var rooms = new RoomService(time);
-        for (var i = 0; i < 10; i++) { rooms.AddPlayer($"c{i}", $"P{i}", "ROOM", $"d{i}"); rooms.UpdatePosition($"c{i}", i * 100, 0); }
+        for (var i = 0; i < 10; i++) { rooms.AddPlayer($"c{i}", $"P{i}", "ROOM"); rooms.UpdatePosition($"c{i}", i * 100, 0); }
         rooms.SetDead("c0", true);
         for (var s = 0; s < 20; s++) { rooms.ComputeVolumes("ROOM"); time.Advance(TimeSpan.FromSeconds(1)); } // 90 lines a second
 
@@ -137,8 +137,8 @@ public class RoomAdminTests
         var rooms = new RoomService(time);
         var closed = new List<ClosedRoom>();
         rooms.RoomClosed += closed.Add;
-        rooms.AddPlayer("a", "A", "ROOM", "");
-        rooms.AddPlayer("b", "B", "ROOM", "");
+        rooms.AddPlayer("a", "A", "ROOM");
+        rooms.AddPlayer("b", "B", "ROOM");
         time.Advance(TimeSpan.FromMinutes(30));
         rooms.RemovePlayer("a");
         Assert.Empty(closed);
@@ -156,8 +156,8 @@ public class RoomAdminTests
         var rooms = new RoomService();
         var closed = new List<ClosedRoom>();
         rooms.RoomClosed += closed.Add;
-        rooms.AddPlayer("a", "A", "R1", "");
-        rooms.AddPlayer("b", "B", "R2", "");
+        rooms.AddPlayer("a", "A", "R1");
+        rooms.AddPlayer("b", "B", "R2");
         rooms.CloseAll("restart");
         Assert.Equal(["R1", "R2"], closed.Select(r => r.Code).Order());
         Assert.All(closed, r => Assert.Equal("restart", r.Reason));

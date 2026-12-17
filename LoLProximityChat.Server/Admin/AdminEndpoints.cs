@@ -49,14 +49,14 @@ namespace LoLProximityChat.Server.Admin
 
             var api = app.MapGroup("/admin/api").RequireAuthorization();
 
-            api.MapGet("/state", (string? q, int? page, int? size, RoomService rooms, ServerStats stats, ResourceMonitor resources) =>
+            api.MapGet("/state", async (string? q, int? page, int? size, RoomService rooms, ServerStats stats, ResourceMonitor resources, RelayMonitor relay) =>
             {
                 var all = rooms.Snapshot();
                 var query = q?.Trim().ToLowerInvariant() ?? "";
                 var matches = query == "" ? null : all
                     .SelectMany(r => r.Players.Select(p => (room: r, player: p)))
-                    .Where(m => new[] { m.player.Riot, m.player.Discord, m.player.Champion }.Any(v => v.ToLowerInvariant().Contains(query)))
-                    .Select(m => new { room = m.room.Code, test = m.room.Test, m.player.Riot, m.player.Discord, m.player.Champion, m.player.Team, m.player.Dead })
+                    .Where(m => new[] { m.player.Riot, m.player.Champion }.Any(v => v.ToLowerInvariant().Contains(query)))
+                    .Select(m => new { room = m.room.Code, test = m.room.Test, m.player.Riot, m.player.Champion, m.player.Team, m.player.Dead })
                     .ToList();
                 var (p, s) = Paging(page, size, matches?.Count ?? all.Count);
                 return Results.Ok(new
@@ -73,6 +73,7 @@ namespace LoLProximityChat.Server.Admin
                         uptimeSeconds = (long)stats.Uptime.TotalSeconds,
                     },
                     resources = resources.Read(),
+                    relay = await relay.ReadAsync(),
                     rooms = new { total = all.Count, page = p, size = s, items = matches == null ? all.Skip((p - 1) * s).Take(s).ToList() : [] },
                     matches = matches == null ? null : new { total = matches.Count, page = p, size = s, items = matches.Skip((p - 1) * s).Take(s).ToList() },
                 });

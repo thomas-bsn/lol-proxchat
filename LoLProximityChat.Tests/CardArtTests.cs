@@ -1,5 +1,4 @@
 using System.Net;
-using LoLProximityChat.Core.Audio;
 using LoLProximityChat.Core.Services;
 
 namespace LoLProximityChat.Tests;
@@ -54,14 +53,13 @@ public class CardArtTests
     }
 
     [Fact]
-    public void Avatar_url_uses_the_hash_or_the_default_avatar()
-    {
-        Assert.Equal("https://cdn.discordapp.com/avatars/111/a1b2.png",
-            CardArt.AvatarUrl(new DiscordUser("111", "alice", "a1b2")));
-        // default avatar index = (id >> 22) % 6
-        Assert.Equal("https://cdn.discordapp.com/embed/avatars/5.png",
-            CardArt.AvatarUrl(new DiscordUser("80351110224678912", "nelly", null)));
-    }
+    public void Summoner_icon_url_is_community_dragons_versionless_one()
+        => Assert.Equal(["https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/profile-icons/29.jpg"],
+            CardArt.SummonerIconUrls(29));
+
+    [Fact]
+    public void Unknown_summoner_icon_has_no_url()
+        => Assert.Empty(CardArt.SummonerIconUrls(null));
 
     // Answers 200 for the listed urls, 404 otherwise; records every request
     private class FakeHandler(params string[] found) : HttpMessageHandler
