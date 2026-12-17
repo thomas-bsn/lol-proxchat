@@ -16,8 +16,14 @@ builder.Services.AddSingleton<ServerStats>();
 builder.Services.AddSingleton<PresenceService>();
 builder.Services.AddSingleton<ResourceMonitor>();
 builder.Services.AddSingleton(sp => new RelayMonitor(builder.Configuration["TURN_METRICS_URL"], sp.GetRequiredService<TimeProvider>()));
-// TURN relay for strict NATs (#44): without TURN_SECRET and TURN_URLS the voice gets STUN only
-builder.Services.AddSingleton(sp => new TurnCredentials(builder.Configuration["TURN_SECRET"], builder.Configuration["TURN_URLS"], sp.GetRequiredService<TimeProvider>()));
+// TURN relay for strict NATs (#44): without TURN_SECRET the voice gets STUN only. Its address: TURN_URLS, else TURN_HOST,
+// else the box's public IP, found by itself (only looked up when a secret is set and no address is given)
+builder.Services.AddSingleton<PublicAddress>();
+var turnHost = builder.Configuration["TURN_HOST"];
+var autoHost = !string.IsNullOrEmpty(builder.Configuration["TURN_SECRET"]) && string.IsNullOrEmpty(builder.Configuration["TURN_URLS"]) && string.IsNullOrEmpty(turnHost);
+if (autoHost) builder.Services.AddHostedService(sp => sp.GetRequiredService<PublicAddress>());
+builder.Services.AddSingleton(sp => new TurnCredentials(builder.Configuration["TURN_SECRET"], builder.Configuration["TURN_URLS"], sp.GetRequiredService<TimeProvider>(),
+    autoHost ? () => sp.GetRequiredService<PublicAddress>().Current : () => turnHost));
 
 // The history and the admin session keys live on the /data volume (DATA_DIR), to survive a redeploy
 static string DataDir(IConfiguration config) => config["DATA_DIR"] is { Length: > 0 } dir ? dir : Path.Combine(AppContext.BaseDirectory, "data");

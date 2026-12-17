@@ -3,7 +3,8 @@
 #   ADMIN_USERNAME, ADMIN_PASSWORD: sign-in of the dashboard at /admin (left empty: no dashboard, 404).
 #   TURN_SECRET: long random string shared with coturn (e.g. `openssl rand -hex 32`); empty: no relay, STUN only,
 #                and coturn does not start (without a secret it would be an open relay).
-#   TURN_HOST: public name or IP of the box, which players reach on UDP 3478 and 49160-49200 (open them on the router).
+#   TURN_HOST: optional, public name or IP of the box for the relay; empty: the server finds the box's public IP itself.
+#   Open on the router towards the box: UDP 3478 and 49160-49200, TCP 3478.
 # "Redeploy" pulls the latest image, published by CI on every push to main.
 # The volume keeps the game history; with it a redeploy stops the server a few seconds (players reconnect by themselves).
 services:
@@ -13,7 +14,7 @@ services:
       ADMIN_USERNAME: ${ADMIN_USERNAME:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       TURN_SECRET: ${TURN_SECRET:-}
-      TURN_URLS: turn:${TURN_HOST:-localhost}:3478?transport=udp,turn:${TURN_HOST:-localhost}:3478?transport=tcp
+      TURN_HOST: ${TURN_HOST:-}
       TURN_METRICS_URL: http://host.docker.internal:9641/metrics # coturn's traffic, shown in /admin
     extra_hosts:
       - host.docker.internal:host-gateway # coturn is on the host network

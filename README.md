@@ -43,7 +43,9 @@ No account is needed: players are known by their Riot ID. While you wait in a cu
 | `DATA_DIR` | `/data` in the image | Game history (`riftvoice.db`, SQLite, kept 30 days) and admin session keys |
 | `APP_VERSION` | set by CI | Shown on the dashboard (`sha-<commit>`) |
 | `TURN_SECRET` | — | Secret shared with coturn (`static-auth-secret`); without it coturn does not start and the voice gets STUN only |
-| `TURN_URLS` | — | Comma-separated TURN addresses given to players, e.g. `turn:host:3478?transport=udp,turn:host:3478?transport=tcp` |
+| `TURN_HOST` | the box's public IP | Public name or IP of the relay; empty: the server finds the box's public IPv4 itself (asked to Cloudflare, `1.1.1.1/cdn-cgi/trace`, every hour) |
+| `TURN_URLS` | — | Overrides `TURN_HOST`: comma-separated TURN addresses given to players, e.g. `turn:host:3478?transport=udp,turn:host:3478?transport=tcp` |
+| `TURN_METRICS_URL` | — | coturn's Prometheus metrics, for the relay card of `/admin` (set by docker-compose) |
 
 Run the server locally (`dotnet run` in `LoLProximityChat.Server`), or with the image `ghcr.io/thomas-bsn/riftvoice-server:latest` that CI publishes on every push to `main` (`docker-compose.yml`, port 8080, a volume on `/data`).
 
@@ -53,7 +55,7 @@ Players talk peer to peer; when a strict NAT (often 4G/5G) blocks that, their au
 
 On Forgeyard, `docker-compose.yml` already has a `coturn` service next to the server:
 
-1. Set the project variables `TURN_SECRET` (e.g. `openssl rand -hex 32`) and `TURN_HOST` (the box's public name or IP, not behind Cloudflare's proxy: TURN is not HTTP).
+1. Set the project variable `TURN_SECRET` (e.g. `openssl rand -hex 32`). `TURN_HOST` is optional: without it the server finds the box's public IP itself (if set, a name behind Cloudflare's proxy won't work: TURN is not HTTP).
 2. On the router, forward to the box: **3478 UDP and TCP**, and **49160-49200 UDP** (relayed audio).
 3. Redeploy. coturn runs on the host network and announces the box's public IP by itself.
 
