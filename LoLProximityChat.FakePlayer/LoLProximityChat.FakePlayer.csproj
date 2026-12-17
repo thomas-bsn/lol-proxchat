@@ -9,6 +9,16 @@
 
     <ItemGroup>
         <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="8.0.0" />
+        <PackageReference Include="Concentus" Version="2.2.3" />
+        <PackageReference Include="SIPSorcery" Version="10.0.22" />
+    </ItemGroup>
+
+    <!-- The app's own signaling and voice code (no Windows dependency), so the echo is a real Rift Voice peer; runs on Mac -->
+    <ItemGroup>
+        <Compile Include="..\LoLProximityChat.Core\Services\SignalRClient.cs" Link="Linked\SignalRClient.cs" />
+        <Compile Include="..\LoLProximityChat.Core\Services\TaskLog.cs" Link="Linked\TaskLog.cs" />
+        <Compile Include="..\LoLProximityChat.Core\Services\VoicePeers.cs" Link="Linked\VoicePeers.cs" />
+        <Compile Include="..\LoLProximityChat.Core\Voice\*.cs" Link="Linked\Voice\%(Filename)%(Extension)" />
     </ItemGroup>
 
 </Project>
