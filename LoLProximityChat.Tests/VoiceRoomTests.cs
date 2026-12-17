@@ -16,7 +16,8 @@ public class VoiceRoomTests
         public Task<string> CreateOfferAsync() => Task.FromResult($"offer to {Name}");
         public Task<string> AcceptOfferAsync(string offer) { Offer = offer; return Task.FromResult($"answer to {Name}"); }
         public void AcceptAnswer(string answer) => Answer = answer;
-        public void SendOpus(byte[] opus) { }
+        public int Sent;
+        public void SendOpus(byte[] opus) => Sent++;
         public void Read(Span<float> output) => output.Clear();
         public void Close() => Closed = true;
     }
@@ -151,5 +152,29 @@ public class VoiceRoomTests
         bob.Waits.Single(w => w.time == VoiceRoom.RetryDelay).done.SetResult();
 
         Assert.Equal(2, bob.Sent.Count(s => s.to == "Zed"));
+    }
+
+    [Fact]
+    public async Task Our_voice_goes_only_to_the_players_the_server_says_hear_us_and_to_nobody_before_or_after()
+    {
+        var bob = new Harness("Bob");
+        await bob.Room.PlayerPresentAsync("Zed");
+        await bob.Room.PlayerPresentAsync("Yasuo");
+        bob.Room.SendOpus([1]); // no list yet: nobody
+        Assert.Equal(0, bob.Live("Zed").Sent);
+
+        bob.Room.SetListeners(["Zed", "Unknown"]);
+        bob.Room.SendOpus([1]);
+        Assert.Equal((1, 0), (bob.Live("Zed").Sent, bob.Live("Yasuo").Sent));
+
+        bob.Room.SetListeners([]); // out of range, dead, or stale position
+        bob.Room.SendOpus([1]);
+        Assert.Equal(1, bob.Live("Zed").Sent);
+
+        bob.Room.SetListeners(["Zed"]);
+        bob.Room.Join("Bob"); // a new room forgets the old list
+        await bob.Room.PlayerPresentAsync("Zed");
+        bob.Room.SendOpus([1]);
+        Assert.Equal(0, bob.Live("Zed").Sent);
     }
 }
