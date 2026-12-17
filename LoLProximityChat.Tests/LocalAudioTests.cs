@@ -26,6 +26,7 @@ public class LocalAudioTests
     public void The_input_gain_scales_the_mic_and_never_sends_past_full_scale()
     {
         var audio = new LocalAudio { InputGain = 2 };
+        audio.Talk.PushToTalkHeld = true;
         var quiet = Constant(0.3f, 100);
         var loud = Constant(0.8f, 20);
 
@@ -63,5 +64,50 @@ public class LocalAudioTests
         audio.ProcessMic(Constant(0.5f, 100));
         audio.ProcessSpeakers(speakers);
         Assert.Equal(0.25f, speakers.Max(), 3);
+    }
+
+    [Fact]
+    public void A_closed_gate_sends_silence_of_the_same_length_and_the_level_bar_still_moves()
+    {
+        var audio = new LocalAudio();
+        var levels = new List<float>();
+        audio.LevelChanged += levels.Add;
+
+        var mic = Constant(0.5f, 100);
+        audio.ProcessMic(mic);
+        Assert.All(mic, s => Assert.Equal(0f, s)); // push-to-talk, key not held: silence frames keep the others' jitter buffers steady
+        Assert.All(levels, l => Assert.True(l > 0.5f));
+
+        audio.Talk.PushToTalkHeld = true;
+        mic = Constant(0.5f, 100);
+        audio.ProcessMic(mic);
+        Assert.Equal(0.5f, mic[^1], 3); // faded in, no click
+    }
+
+    [Fact]
+    public void Voice_activity_follows_the_level_bar()
+    {
+        var audio = new LocalAudio();
+        audio.Talk.Mode = TalkMode.VoiceActivity;
+        audio.Talk.Threshold = 0.5f;
+
+        var quiet = Constant(0.001f, 100); // -60 dBFS
+        audio.ProcessMic(quiet);
+        Assert.False(audio.Talk.Open);
+
+        var voice = Constant(0.5f, 200);
+        audio.ProcessMic(voice);
+        Assert.True(audio.Talk.Open);
+        Assert.Equal(0.5f, voice[^1], 3);
+    }
+
+    [Fact]
+    public void Deafened_the_player_hears_nobody()
+    {
+        var audio = new LocalAudio();
+        audio.Talk.Deafened = true;
+        var room = Constant(0.8f, 100);
+        audio.ProcessSpeakers(room);
+        Assert.All(room, s => Assert.Equal(0f, s));
     }
 }

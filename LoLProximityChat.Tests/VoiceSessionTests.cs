@@ -114,4 +114,45 @@ public class VoiceSessionTests : IAsyncLifetime
         Assert.NotNull(fromServer);
         Assert.Equal(1, asked); // once per room, not per call
     }
+
+    // Bob's speakers play while Alice sends what the mic gives
+    private static async Task Play(VoiceSession alice, VoiceSession bob, float amplitude, TimeSpan during)
+    {
+        var mic = new float[960];
+        var output = new float[960];
+        var t = 0;
+        var end = DateTime.UtcNow + during;
+        while (DateTime.UtcNow < end)
+        {
+            for (var i = 0; i < mic.Length; i++, t++) mic[i] = amplitude * MathF.Sin(2 * MathF.PI * 440 * t / 48000);
+            alice.SendMic(mic);
+            bob.ReadMix(output);
+            await Task.Delay(20);
+        }
+    }
+
+    [Fact]
+    public async Task Bob_sees_Alice_talking_from_what_he_hears_of_her_and_not_while_she_sends_silence()
+    {
+        var (_, alice) = await Join("Alice", 0);
+        var (bobSignalR, bob) = await Join("Bob", 0);
+        var changes = new List<(string, bool)>();
+        bob.TalkingChanged += (name, talking) => { lock (changes) changes.Add((name, talking)); };
+
+        await Play(alice, bob, 0, TimeSpan.FromSeconds(4)); // connected, gate closed: silence frames
+        Assert.False(bob.IsTalking("Alice"));
+
+        await Play(alice, bob, 0.5f, TimeSpan.FromSeconds(1));
+        Assert.True(bob.IsTalking("Alice"));
+
+        await Play(alice, bob, 0, TimeSpan.FromSeconds(1)); // past the hold
+        Assert.False(bob.IsTalking("Alice"));
+        lock (changes) Assert.Equal([("Alice", true), ("Alice", false)], changes);
+
+        // too far to be heard: no ring either, it would tell where Alice is
+        await bobSignalR.UpdatePositionAsync(5000, 0);
+        await Play(alice, bob, 0, TimeSpan.FromMilliseconds(300));
+        await Play(alice, bob, 0.5f, TimeSpan.FromSeconds(1));
+        Assert.False(bob.IsTalking("Alice"));
+    }
 }

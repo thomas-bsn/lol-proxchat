@@ -42,7 +42,7 @@ public sealed class JitterBuffer
             if (_playing && i < output.Length)
             {
                 // ran dry: the network is later than we thought, keep more in reserve.
-                // shortcut: a sender that stops sending (push-to-talk, #47) also counts as late; have it send silence or ignore long gaps then
+                // a quiet sender still sends silence (LocalAudio's TalkGate, #47): running dry means the network is late
                 _playing = false;
                 TargetMs = Math.Min(TargetMs + StepMs, MaxTargetMs);
                 _steady = 0;

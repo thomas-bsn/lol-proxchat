@@ -23,6 +23,9 @@ public sealed class VoiceSession : IAsyncDisposable
     readonly byte[] _encoded = new byte[1275]; // the largest Opus packet
     int _framed;
     float[] _mixTemp = [];
+    const float Audible = 0.01f; // -40 dBFS as heard: a player sending silence (TalkGate closed) is below
+    readonly Dictionary<string, long> _lastHeard = new(); // Riot ID -> Environment.TickCount64 of the last audible buffer
+    readonly HashSet<string> _talking = new();
 
     // iceServers: the single source of ICE servers, asked once the player is in its room.
     // Default: the server's STUN + TURN with fresh credentials (#44), STUN only if it gives none.
@@ -65,7 +68,21 @@ public sealed class VoiceSession : IAsyncDisposable
         }
     }
 
-    public void Leave() => _room.Leave();
+    public void Leave()
+    {
+        _room.Leave();
+        Talking([]);
+    }
+
+    // Who we hear talking (the cards' green ring), by Riot ID. Only what we hear, after the proximity volume:
+    // a player too far or dead for us never shows talking, the ring would tell where they are (LoLProxChat audio.ts:705-722).
+    // Raised on the playback thread: post it to the UI thread.
+    public event Action<string, bool>? TalkingChanged;
+
+    public bool IsTalking(string riotId)
+    {
+        lock (_talking) return _talking.Contains(riotId);
+    }
 
     // Riot IDs we hear, for the diagnostic
     public IEnumerable<string> ConnectedPeers => _room.Peers.Where(p => p.peer.Connected).Select(p => p.name);
@@ -92,16 +109,40 @@ public sealed class VoiceSession : IAsyncDisposable
         output.Clear();
         if (_mixTemp.Length < output.Length) _mixTemp = new float[output.Length];
         var temp = _mixTemp.AsSpan(0, output.Length);
-        foreach (var (_, peer) in _room.Peers)
+        var now = Environment.TickCount64;
+        var heard = new List<string>();
+        foreach (var (name, peer) in _room.Peers)
         {
             peer.Read(temp);
-            for (var i = 0; i < output.Length; i++) output[i] += temp[i];
+            var peak = 0f;
+            for (var i = 0; i < output.Length; i++)
+            {
+                output[i] += temp[i];
+                peak = Math.Max(peak, Math.Abs(temp[i]));
+            }
+            if (peak >= Audible) _lastHeard[name] = now;
+            if (_lastHeard.TryGetValue(name, out var last) && now - last < TalkGate.Hold.TotalMilliseconds) heard.Add(name);
         }
+        Talking(heard);
+    }
+
+    void Talking(List<string> now)
+    {
+        List<(string, bool)> changes;
+        lock (_talking)
+        {
+            changes = now.Where(n => !_talking.Contains(n)).Select(n => (n, true))
+                .Concat(_talking.Where(n => !now.Contains(n)).Select(n => (n, false))).ToList();
+            if (changes.Count == 0) return;
+            _talking.Clear();
+            _talking.UnionWith(now);
+        }
+        foreach (var (name, talking) in changes) TalkingChanged?.Invoke(name, talking);
     }
 
     public ValueTask DisposeAsync()
     {
-        _room.Leave();
+        Leave();
         return ValueTask.CompletedTask;
     }
 }
