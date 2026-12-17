@@ -1,7 +1,8 @@
 # Rift Voice server, for a Forgeyard project (also runs as is with `docker compose up`, minus the HTTPS address).
 # Project variables to set in Forgeyard (all optional):
 #   ADMIN_USERNAME, ADMIN_PASSWORD: sign-in of the dashboard at /admin (left empty: no dashboard, 404).
-#   TURN_SECRET: long random string shared with coturn (e.g. `openssl rand -hex 32`); empty: no relay, STUN only.
+#   TURN_SECRET: long random string shared with coturn (e.g. `openssl rand -hex 32`); empty: no relay, STUN only,
+#                and coturn does not start (without a secret it would be an open relay).
 #   TURN_HOST: public name or IP of the box, which players reach on UDP 3478 and 49160-49200 (open them on the router).
 # "Redeploy" pulls the latest image, published by CI on every push to main.
 # The volume keeps the game history; with it a redeploy stops the server a few seconds (players reconnect by themselves).
@@ -25,6 +26,10 @@ services:
   coturn:
     image: coturn/coturn:latest
     network_mode: host
+    environment:
+      TURN_SECRET: ${TURN_SECRET:-}
+    # No secret: exit at once and stay stopped (restart on-failure) rather than relay for anyone
+    entrypoint: ["sh", "-c", "if [ -z \"$$TURN_SECRET\" ]; then echo 'TURN_SECRET unset: no relay, STUN only'; exit 0; fi; exec docker-entrypoint.sh \"$$@\"", "coturn"]
     command:
       - -n # no config file, everything below
       - --use-auth-secret
@@ -35,16 +40,18 @@ services:
       - --max-port=49200
       - --external-ip=$$(detect-external-ip) # the image fills in the public IP, given to players for the relay
       - --fingerprint
-      - --no-cli
       - --no-tls
-      - --no-dtls
       - --no-multicast-peers
       - --denied-peer-ip=10.0.0.0-10.255.255.255
       - --denied-peer-ip=172.16.0.0-172.31.255.255
       - --denied-peer-ip=192.168.0.0-192.168.255.255
+      - --denied-peer-ip=100.64.0.0-100.127.255.255 # carrier-grade NAT, Tailscale
+      - --denied-peer-ip=169.254.0.0-169.254.255.255 # link-local
+      - --denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff # IPv6 private
+      - --denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff # IPv6 link-local
       - --log-file=stdout
     mem_limit: 128m
-    restart: unless-stopped
+    restart: on-failure
 
 volumes:
   riftvoice-data:

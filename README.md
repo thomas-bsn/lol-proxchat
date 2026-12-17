@@ -42,7 +42,7 @@ No account is needed: players are known by their Riot ID. While you wait in a cu
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | — | Sign-in of the dashboard at `/admin`; without both, `/admin` answers 404 |
 | `DATA_DIR` | `/data` in the image | Game history (`riftvoice.db`, SQLite, kept 30 days) and admin session keys |
 | `APP_VERSION` | set by CI | Shown on the dashboard (`sha-<commit>`) |
-| `TURN_SECRET` | — | Secret shared with coturn (`static-auth-secret`); without it the voice gets STUN only |
+| `TURN_SECRET` | — | Secret shared with coturn (`static-auth-secret`); without it coturn does not start and the voice gets STUN only |
 | `TURN_URLS` | — | Comma-separated TURN addresses given to players, e.g. `turn:host:3478?transport=udp,turn:host:3478?transport=tcp` |
 
 Run the server locally (`dotnet run` in `LoLProximityChat.Server`), or with the image `ghcr.io/thomas-bsn/riftvoice-server:latest` that CI publishes on every push to `main` (`docker-compose.yml`, port 8080, a volume on `/data`).
@@ -56,6 +56,8 @@ On Forgeyard, `docker-compose.yml` already has a `coturn` service next to the se
 1. Set the project variables `TURN_SECRET` (e.g. `openssl rand -hex 32`) and `TURN_HOST` (the box's public name or IP, not behind Cloudflare's proxy: TURN is not HTTP).
 2. On the router, forward to the box: **3478 UDP and TCP**, and **49160-49200 UDP** (relayed audio).
 3. Redeploy. coturn runs on the host network and announces the box's public IP by itself.
+
+Without `TURN_SECRET`, coturn prints `TURN_SECRET unset: no relay, STUN only` and stays stopped (it would otherwise be an open relay); the server still runs, with STUN only. The relay refuses to reach private and link-local addresses (LAN, carrier-grade NAT, IPv6 `fc00::/7` and `fe80::/10`). TURN credentials go only to a player whose room has someone else in it; room codes are not secret, so anyone with the app can use the relay.
 
 The dashboard does not show relayed traffic: it goes through coturn, not the server.
 
