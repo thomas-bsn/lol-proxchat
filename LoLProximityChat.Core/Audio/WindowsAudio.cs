@@ -94,6 +94,7 @@ public sealed class WindowsAudio : IDisposable, IMMNotificationClient
         try
         {
             var speaker = Pick(DataFlow.Render, _speakerChoice);
+            NoDucking(speaker);
             output = new WasapiOut(speaker, AudioClientShareMode.Shared, true, 40);
             output.Init(new Mix(this)); // NAudio converts 48 kHz mono to the device's format
             output.Play();
@@ -115,6 +116,7 @@ public sealed class WindowsAudio : IDisposable, IMMNotificationClient
         try
         {
             var mic = Pick(DataFlow.Capture, _micChoice);
+            NoDucking(mic);
             capture = new WasapiCapture(mic, true, 20);
             if (_voiceProcessing) EnableVoiceProcessing(capture);
             var captured = new BufferedWaveProvider(capture.WaveFormat) { ReadFully = false, DiscardOnBufferOverflow = true };
@@ -165,6 +167,20 @@ public sealed class WindowsAudio : IDisposable, IMMNotificationClient
             Marshal.ThrowExceptionForHR(com.SetClientProperties(ref properties)); // before Initialize, which StartRecording calls
         }
         catch (Exception e) { Console.WriteLine($"[Audio] voice processing: {e.Message}"); }
+    }
+
+    // A communications stream makes Windows turn the other apps down (80 % by default): League must stay as loud.
+    // Opting out is per session and device, before the stream starts.
+    static void NoDucking(MMDevice device)
+    {
+        try
+        {
+            // NAudio 2.2.1 keeps IAudioSessionControl2 private on our process' session
+            var session = device.AudioSessionManager.AudioSessionControl;
+            var control = (IAudioSessionControl2)typeof(AudioSessionControl).GetField("audioSessionControlInterface2", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(session)!;
+            Marshal.ThrowExceptionForHR(control.SetDuckingPreference(true));
+        }
+        catch (Exception e) { Console.WriteLine($"[Audio] ducking opt-out: {e.Message}"); }
     }
 
     [ComImport, Guid("726778CD-F60A-4eda-82DE-E47610CD78AA"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]

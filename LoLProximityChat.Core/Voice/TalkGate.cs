@@ -1,5 +1,8 @@
+using System.Text.Json.Serialization;
+
 namespace LoLProximityChat.Core.Voice;
 
+[JsonConverter(typeof(JsonStringEnumConverter<TalkMode>))] // readable in config.json
 public enum TalkMode { PushToTalk, VoiceActivity }
 
 public enum MicState { Ready, Talking, Muted } // the top bar's mic (#41): ready / you talk / muted

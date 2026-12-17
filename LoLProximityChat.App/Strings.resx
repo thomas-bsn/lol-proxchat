@@ -79,4 +79,23 @@
   <data name="DefaultMic" xml:space="preserve"><value>Windows default</value></data>
   <data name="MicNotFound" xml:space="preserve"><value>Mic not found</value></data>
   <data name="InYourLobby" xml:space="preserve"><value>IN YOUR LOBBY</value></data>
+  <data name="Audio" xml:space="preserve"><value>AUDIO</value></data>
+  <data name="Output" xml:space="preserve"><value>Output</value></data>
+  <data name="InputVolume" xml:space="preserve"><value>Input volume</value></data>
+  <data name="OutputVolume" xml:space="preserve"><value>Output volume</value></data>
+  <data name="Level" xml:space="preserve"><value>Level</value></data>
+  <data name="HearYourself" xml:space="preserve"><value>Hear yourself</value></data>
+  <data name="NoiseEcho" xml:space="preserve"><value>Noise suppression and echo cancellation (Windows)</value></data>
+  <data name="PushToTalk" xml:space="preserve"><value>Push-to-talk</value></data>
+  <data name="PushToTalkKey" xml:space="preserve"><value>Push-to-talk key</value></data>
+  <data name="Threshold" xml:space="preserve"><value>Threshold</value></data>
+  <data name="MuteShortcut" xml:space="preserve"><value>Mute mic</value></data>
+  <data name="DeafenShortcut" xml:space="preserve"><value>Deafen</value></data>
+  <data name="PressAKey" xml:space="preserve"><value>Press a key… (Esc cancels)</value></data>
+  <data name="MicReady" xml:space="preserve"><value>Ready</value></data>
+  <data name="YouTalk" xml:space="preserve"><value>You're talking</value></data>
+  <data name="MicMuted" xml:space="preserve"><value>Mic muted</value></data>
+  <data name="MicPillHint" xml:space="preserve"><value>Click to mute or unmute</value></data>
+  <data name="MicLost" xml:space="preserve"><value>Your mic was unplugged: Windows' default is used until it comes back.</value></data>
+  <data name="SpeakerLost" xml:space="preserve"><value>Your output was unplugged: Windows' default is used until it comes back.</value></data>
 </root>

@@ -2,7 +2,12 @@ namespace LoLProximityChat.Core.Voice;
 
 // A key or mouse button by its Windows virtual-key code (mouse: 0x04 middle, 0x05 / 0x06 side buttons), with modifiers.
 // Saved as is in the settings.
-public readonly record struct Hotkey(int Key, bool Ctrl = false, bool Alt = false, bool Shift = false);
+public readonly record struct Hotkey(int Key, bool Ctrl = false, bool Alt = false, bool Shift = false)
+{
+    // Before #47 config.json kept push-to-talk as a name ("V"), and only a letter or digit was ever offered: null otherwise
+    public static Hotkey? FromName(string? name) =>
+        name?.Trim().ToUpperInvariant() is [var c] && (c is >= 'A' and <= 'Z' || c is >= '0' and <= '9') ? new Hotkey(c) : null;
+}
 
 // What the global hook's key presses mean (#47), as LoLProxChat's key_decision.rs keeps its decision apart from the
 // hook (src-tauri/src/key_decision.rs, v0.5.26). No Windows dependency: tested on Linux. GlobalInput feeds it.

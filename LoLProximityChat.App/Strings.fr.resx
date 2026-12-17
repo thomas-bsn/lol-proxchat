@@ -79,4 +79,23 @@
   <data name="DefaultMic" xml:space="preserve"><value>Celui de Windows par défaut</value></data>
   <data name="MicNotFound" xml:space="preserve"><value>Micro introuvable</value></data>
   <data name="InYourLobby" xml:space="preserve"><value>DANS TON LOBBY</value></data>
+  <data name="Audio" xml:space="preserve"><value>AUDIO</value></data>
+  <data name="Output" xml:space="preserve"><value>Sortie</value></data>
+  <data name="InputVolume" xml:space="preserve"><value>Volume du micro</value></data>
+  <data name="OutputVolume" xml:space="preserve"><value>Volume de sortie</value></data>
+  <data name="Level" xml:space="preserve"><value>Niveau</value></data>
+  <data name="HearYourself" xml:space="preserve"><value>T'entendre</value></data>
+  <data name="NoiseEcho" xml:space="preserve"><value>Suppression de bruit et annulation d'écho (Windows)</value></data>
+  <data name="PushToTalk" xml:space="preserve"><value>Push-to-talk</value></data>
+  <data name="PushToTalkKey" xml:space="preserve"><value>Touche push-to-talk</value></data>
+  <data name="Threshold" xml:space="preserve"><value>Seuil</value></data>
+  <data name="MuteShortcut" xml:space="preserve"><value>Couper le micro</value></data>
+  <data name="DeafenShortcut" xml:space="preserve"><value>Sourdine</value></data>
+  <data name="PressAKey" xml:space="preserve"><value>Appuie sur une touche… (Échap annule)</value></data>
+  <data name="MicReady" xml:space="preserve"><value>Prêt</value></data>
+  <data name="YouTalk" xml:space="preserve"><value>Tu parles</value></data>
+  <data name="MicMuted" xml:space="preserve"><value>Micro coupé</value></data>
+  <data name="MicPillHint" xml:space="preserve"><value>Clique pour couper ou rallumer le micro</value></data>
+  <data name="MicLost" xml:space="preserve"><value>Ton micro a été débranché : celui de Windows par défaut le remplace jusqu'à son retour.</value></data>
+  <data name="SpeakerLost" xml:space="preserve"><value>Ta sortie a été débranchée : celle de Windows par défaut la remplace jusqu'à son retour.</value></data>
 </root>

@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.Input;
 using LoLProximityChat.App.Localization;
 using LoLProximityChat.Core.Models;
 using LoLProximityChat.Core.Services;
+using LoLProximityChat.Core.Voice;
 
 namespace LoLProximityChat.App.ViewModels
 {
@@ -28,10 +29,11 @@ namespace LoLProximityChat.App.ViewModels
 
         public GameSessionViewModel Session  { get; }
         public SettingsViewModel    Settings { get; } = new();
+        public AudioViewModel       Voice    { get; } = new(); // mic, speakers and shortcuts, for the app's lifetime
 
         // ── Screen ────────────────────────────────────────────────────────────
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(IsFirstLaunch), nameof(IsWaiting), nameof(IsInGame), nameof(IsTestMode), nameof(IsProblem), nameof(ShowBackdrop))]
+        [NotifyPropertyChangedFor(nameof(IsFirstLaunch), nameof(IsWaiting), nameof(IsInGame), nameof(IsTestMode), nameof(IsProblem), nameof(ShowBackdrop), nameof(ShowVoiceBar))]
         private AppScreen _screen = AppScreen.Waiting;
 
         [ObservableProperty]
@@ -43,6 +45,7 @@ namespace LoLProximityChat.App.ViewModels
         public bool IsInGame      => Screen == AppScreen.InGame;
         public bool IsTestMode    => Screen == AppScreen.TestMode;
         public bool ShowBackdrop  => IsWaiting || IsTestMode;
+        public bool ShowVoiceBar  => IsInGame || IsTestMode; // the top bar's mic and deafen
         public bool IsProblem     => Screen == AppScreen.Problem;
 
         [ObservableProperty] private bool _isSettingsOpen;
@@ -68,7 +71,7 @@ namespace LoLProximityChat.App.ViewModels
         // ── First launch: mic and mode (#41 mockup, screen 1) ─────────────────
         [ObservableProperty] private IReadOnlyList<MicChoice> _mics = [];
         [ObservableProperty] private MicChoice? _selectedMic;
-        [ObservableProperty] private bool _isPushToTalk = true; // the mode's behaviour is #47: only saved here
+        [ObservableProperty] private bool _isPushToTalk = true;
 
         // ── In game ───────────────────────────────────────────────────────────
         [ObservableProperty] private IReadOnlyList<PlayerCard> _allies  = [];
@@ -120,8 +123,13 @@ namespace LoLProximityChat.App.ViewModels
 
         public MainViewModel()
         {
-            Session = new GameSessionViewModel(_signalR);
+            Session = new GameSessionViewModel(_signalR, Voice.Audio);
             Session.RoomPlayers.CollectionChanged += (_, _) => { if (IsTestMode) UpdateTestPlayers(); };
+            Session.TalkingChanged += () =>
+            {
+                if (IsTestMode) UpdateTestPlayers();
+                if (_lastState != null) UpdateCards(_lastState); // the ring follows the voice, not the Live API's polls
+            };
 
             _poller.OnGameStarted  += () => Dispatcher.UIThread.Post(() => { _lolInGame = true; Refresh(); });
             _poller.OnGameEnded    += () => Dispatcher.UIThread.Post(() => OnGameEndedAsync().LogErrors("Game end"));
@@ -202,13 +210,20 @@ namespace LoLProximityChat.App.ViewModels
         {
             var config = AppConfig.Load();
             config.MicDeviceId = SelectedMic?.Id;
-            config.VoiceMode = IsPushToTalk ? VoiceMode.PushToTalk : VoiceMode.VoiceActivity;
+            config.VoiceMode = IsPushToTalk ? TalkMode.PushToTalk : TalkMode.VoiceActivity;
             config.Save();
+            Voice.Audio.Microphone = config.MicDeviceId;
+            Voice.IsVoiceActivity = !IsPushToTalk;
             Refresh();
         }
 
         [RelayCommand]
-        private void ToggleSettings() => IsSettingsOpen = !IsSettingsOpen;
+        private void ToggleSettings()
+        {
+            IsSettingsOpen = !IsSettingsOpen;
+            if (IsSettingsOpen) Voice.RefreshDevices();
+            else Voice.CancelCapture();
+        }
 
         [RelayCommand]
         private async Task TryWithoutLeague()
@@ -241,6 +256,7 @@ namespace LoLProximityChat.App.ViewModels
         private async Task OnGameEndedAsync()
         {
             _lolInGame = false;
+            _lastState = null;
             Allies  = [];
             Enemies = [];
             await Session.OnGameEndedAsync();
@@ -282,8 +298,11 @@ namespace LoLProximityChat.App.ViewModels
             finally { _handlingState = false; }
         }
 
+        private GameState? _lastState; // the cards' last game state, redrawn when someone starts or stops talking
+
         private void UpdateCards(GameState state)
         {
+            _lastState = state;
             var myTeam = state.LocalPlayer?.Team ?? "ORDER";
             var meDead = state.LocalPlayer?.IsDead ?? false;
             List<PlayerCard> Cards(bool mine) => state.Players
@@ -383,6 +402,7 @@ namespace LoLProximityChat.App.ViewModels
             _poller.Dispose();
             _lobbyPoller.Dispose();
             await Session.DisposeAsync();
+            Voice.Dispose();
         }
     }
 }

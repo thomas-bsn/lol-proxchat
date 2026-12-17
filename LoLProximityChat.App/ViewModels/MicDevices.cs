@@ -4,20 +4,20 @@ using NAudio.CoreAudioApi;
 
 namespace LoLProximityChat.App.ViewModels
 {
-    // Id: WASAPI endpoint id (MMDevice.ID), null = Windows' default mic, whichever it is when the voice starts
+    // Id: WASAPI endpoint id (MMDevice.ID), null = Windows' default device, whichever it is when it opens (mic or speakers)
     public record MicChoice(string? Id, string Name)
     {
         public override string ToString() => Name; // what the combo box shows
     }
 
-    // Windows' capture devices, for the first launch screen and the top bar's Mic dot
+    // Windows' audio devices, for the first launch screen, the settings and the top bar's Mic dot
     public static class MicDevices
     {
-        // Windows' default first, then every active mic
-        public static List<MicChoice> List(string defaultLabel)
+        // Windows' default first, then every active mic (or output)
+        public static List<MicChoice> List(string defaultLabel, bool speakers = false)
         {
             var choices = new List<MicChoice> { new(null, defaultLabel) };
-            try { choices.AddRange(WindowsAudio.Microphones().Select(d => new MicChoice(d.Id, d.Name))); }
+            try { choices.AddRange((speakers ? WindowsAudio.Speakers() : WindowsAudio.Microphones()).Select(d => new MicChoice(d.Id, d.Name))); }
             catch (Exception ex) { Console.WriteLine($"[Mic] list: {ex.Message}"); } // no audio service: the default only
             return choices;
         }

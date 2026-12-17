@@ -99,5 +99,18 @@
         <Style Selector="Ellipse.dot.ok">
             <Setter Property="Fill" Value="{StaticResource AccentBrush}"/>
         </Style>
+        <!-- Top bar mic and deafen: green border while talking, red while muted / deafened -->
+        <Style Selector="Button.pill">
+            <Setter Property="CornerRadius" Value="14"/>
+            <Setter Property="Padding" Value="12,4"/>
+            <Setter Property="BorderThickness" Value="1.5"/>
+            <Setter Property="BorderBrush" Value="#3A3F4B"/>
+        </Style>
+        <Style Selector="Button.pill.talking">
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+        </Style>
+        <Style Selector="Button.pill.off">
+            <Setter Property="BorderBrush" Value="{StaticResource EnemyBrush}"/>
+        </Style>
     </Application.Styles>
 </Application>

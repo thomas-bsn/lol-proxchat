@@ -94,6 +94,21 @@
                     <TextBlock Text="{l:Tr Server}" FontSize="13" Foreground="#D5D8DE"/>
                 </StackPanel>
             </StackPanel>
+            <!-- In game and test mode: our mic (click mutes) and deafen (#41 mockup, screen 3) -->
+            <Panel Grid.Column="1" IsVisible="{Binding ShowVoiceBar}">
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,6,0" VerticalAlignment="Center"
+                        DataContext="{Binding Voice}" x:DataType="vm:AudioViewModel">
+                <Button Classes="pill" Classes.talking="{Binding IsTalking}" Classes.off="{Binding IsMuted}"
+                        Command="{Binding ToggleMuteCommand}" ToolTip.Tip="{l:Tr MicPillHint}" AutomationProperties.Name="{l:Tr Mic}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Ellipse Classes="dot" Classes.ok="{Binding !IsMuted}" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding MicPillText}" FontSize="13"/>
+                    </StackPanel>
+                </Button>
+                <Button Classes="pill" Classes.off="{Binding IsDeafened}" Command="{Binding ToggleDeafenCommand}"
+                        Content="{l:Tr DeafenShortcut}" FontSize="13"/>
+            </StackPanel>
+            </Panel>
             <Button Grid.Column="2" Classes="icon" Command="{Binding ToggleSettingsCommand}"
                     ToolTip.Tip="{l:Tr Settings}" AutomationProperties.Name="{l:Tr Settings}">
                 <Path Classes="icon" Data="{StaticResource GearIcon}"/>
@@ -283,6 +298,7 @@
         <Border Grid.RowSpan="2" IsVisible="{Binding IsSettingsOpen}" Background="#CC0F1116">
             <Border Classes="surface" Width="520" Margin="0,68,16,16" Padding="24"
                     HorizontalAlignment="Right" VerticalAlignment="Top">
+                <ScrollViewer>
                 <StackPanel Spacing="20" x:DataType="vm:MainViewModel">
                     <Grid ColumnDefinitions="*,Auto">
                         <TextBlock Classes="title" Text="{l:Tr Settings}"/>
@@ -297,6 +313,68 @@
                             <ComboBoxItem Content="Français"/>
                         </ComboBox>
                     </Grid>
+
+                    <!-- Audio (#41 mockup, screen 4): every change is live and saved -->
+                    <StackPanel Spacing="12" DataContext="{Binding Voice}" x:DataType="vm:AudioViewModel">
+                        <TextBlock Classes="secondary" Text="{l:Tr Audio}" FontSize="12" LetterSpacing="1"/>
+                        <TextBlock Text="{Binding DeviceMessage}" Foreground="{StaticResource EnemyBrush}" FontSize="12" TextWrapping="Wrap"
+                                   IsVisible="{Binding DeviceMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                        <Grid ColumnDefinitions="140,*">
+                            <TextBlock Text="{l:Tr Mic}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding Mics}" SelectedItem="{Binding SelectedMic}" HorizontalAlignment="Stretch"/>
+                        </Grid>
+                        <Grid ColumnDefinitions="140,*">
+                            <TextBlock Text="{l:Tr InputVolume}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <Slider Grid.Column="1" Minimum="0" Maximum="2" Value="{Binding InputGain}"/>
+                        </Grid>
+                        <!-- What the others hear; in voice detection, the line is the threshold -->
+                        <Grid ColumnDefinitions="140,*">
+                            <TextBlock Text="{l:Tr Level}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <Panel Grid.Column="1" Width="{x:Static vm:AudioViewModel.LevelBarWidth}" HorizontalAlignment="Left" Height="10">
+                                <ProgressBar Minimum="0" Maximum="1" Value="{Binding Level}" MinWidth="0" Height="10"
+                                             Foreground="{StaticResource AccentBrush}"/>
+                                <Rectangle Width="2" Fill="#F1F2F4" HorizontalAlignment="Left" Margin="{Binding ThresholdLine}"
+                                           IsVisible="{Binding IsVoiceActivity}"/>
+                            </Panel>
+                        </Grid>
+                        <Grid ColumnDefinitions="140,*" IsVisible="{Binding IsVoiceActivity}">
+                            <TextBlock Text="{l:Tr Threshold}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <Slider Grid.Column="1" Width="{x:Static vm:AudioViewModel.LevelBarWidth}" HorizontalAlignment="Left"
+                                    Minimum="0" Maximum="1" Value="{Binding Threshold}"/>
+                        </Grid>
+                        <CheckBox Content="{l:Tr HearYourself}" IsChecked="{Binding Monitor}"/>
+                        <CheckBox Content="{l:Tr NoiseEcho}" IsChecked="{Binding VoiceProcessing}"/>
+                        <Grid ColumnDefinitions="140,*">
+                            <TextBlock Text="{l:Tr Output}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding Speakers}" SelectedItem="{Binding SelectedSpeaker}" HorizontalAlignment="Stretch"/>
+                        </Grid>
+                        <Grid ColumnDefinitions="140,*">
+                            <TextBlock Text="{l:Tr OutputVolume}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <Slider Grid.Column="1" Minimum="0" Maximum="2" Value="{Binding OutputVolume}"/>
+                        </Grid>
+                        <Grid ColumnDefinitions="140,*">
+                            <TextBlock Text="{l:Tr VoiceModeLabel}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="16">
+                                <RadioButton GroupName="SettingsVoiceMode" Content="{l:Tr PushToTalk}" IsChecked="{Binding !IsVoiceActivity}"/>
+                                <RadioButton GroupName="SettingsVoiceMode" Content="{l:Tr VoiceActivity}" IsChecked="{Binding IsVoiceActivity}"/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid ColumnDefinitions="140,*,Auto" IsVisible="{Binding !IsVoiceActivity}">
+                            <TextBlock Text="{l:Tr PushToTalkKey}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding PushToTalkKeyName}" VerticalAlignment="Center"/>
+                            <Button Grid.Column="2" Content="{l:Tr Change}" Command="{Binding ChangeKeyCommand}" CommandParameter="PushToTalk"/>
+                        </Grid>
+                        <Grid ColumnDefinitions="140,*,Auto">
+                            <TextBlock Text="{l:Tr MuteShortcut}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding MuteKeyName}" VerticalAlignment="Center"/>
+                            <Button Grid.Column="2" Content="{l:Tr Change}" Command="{Binding ChangeKeyCommand}" CommandParameter="Mute"/>
+                        </Grid>
+                        <Grid ColumnDefinitions="140,*,Auto">
+                            <TextBlock Text="{l:Tr DeafenShortcut}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding DeafenKeyName}" VerticalAlignment="Center"/>
+                            <Button Grid.Column="2" Content="{l:Tr Change}" Command="{Binding ChangeKeyCommand}" CommandParameter="Deafen"/>
+                        </Grid>
+                    </StackPanel>
 
                     <Grid ColumnDefinitions="140,*,Auto" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel">
                         <TextBlock Text="{l:Tr Minimap}" FontWeight="SemiBold" VerticalAlignment="Center"/>
@@ -320,6 +398,7 @@
                         <Button Grid.Column="2" Content="{l:Tr Open}" Click="OnOpenDiagnostics"/>
                     </Grid>
                 </StackPanel>
+                </ScrollViewer>
             </Border>
         </Border>
 

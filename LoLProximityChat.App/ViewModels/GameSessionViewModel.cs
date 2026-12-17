@@ -16,7 +16,7 @@ namespace LoLProximityChat.App.ViewModels
         private readonly MinimapTracker _tracker;
         private readonly TrackerLoop _trackerLoop;
         private readonly VoiceSession _voice; // the room's voice: peers, volumes from the server (#45)
-        private WindowsAudio? _audio; // mic + speakers, open while in a room
+        private readonly WindowsAudio _audio; // mic + speakers, the app's: the room's voice plugs in while in a room
 
         private string _currentGameId = "";
         private bool _joinedAtLoading;  // room joined on the loading screen, before League's live API answers
@@ -57,15 +57,20 @@ namespace LoLProximityChat.App.ViewModels
             finally { _pollingPresence = false; }
         }
 
-        // shortcut: nobody shows as talking until #47 reads each incoming voice's level
-        public bool IsTalking(string riotId) => false;
+        // Green ring: us while our mic sends, the others while we hear them (#47)
+        public bool IsTalking(string riotId) =>
+            riotId == _localPlayerName ? _audio.Settings.Talk.State == MicState.Talking : _voice.IsTalking(riotId);
+
+        // Someone started or stopped talking, us included. UI thread.
+        public event Action? TalkingChanged;
 
         // Diagnostic: last seen states
         private (float x, float y)? _lastPos;
 
-        public GameSessionViewModel(SignalRClient signalR)
+        public GameSessionViewModel(SignalRClient signalR, WindowsAudio audio)
         {
             _signalR = signalR;
+            _audio = audio;
 
             _tracker = new MinimapTracker(
                 _config.MinimapX,
@@ -75,6 +80,8 @@ namespace LoLProximityChat.App.ViewModels
             _trackerLoop = new TrackerLoop(_tracker.Tick, SendPositionAsync);
 
             _voice = new VoiceSession(_signalR); // applies VolumesUpdated to each incoming voice
+            _voice.TalkingChanged += (_, _) => Dispatcher.UIThread.Post(() => TalkingChanged?.Invoke());
+            _audio.Settings.Talk.StateChanged += _ => Dispatcher.UIThread.Post(() => TalkingChanged?.Invoke());
 
             _signalR.OnPlayerJoined += playerName => Dispatcher.UIThread.Post(() => AddRoomPlayer(playerName));
 
@@ -101,26 +108,23 @@ namespace LoLProximityChat.App.ViewModels
             _sentPresence = null;
             if (_currentGameId != "" && _localPlayerName != "")
             {
-                await StartVoiceAsync(_localPlayerName); // fresh calls to everyone the server lists again
+                StartVoice(_localPlayerName); // fresh calls to everyone the server lists again
                 await _signalR.JoinGameAsync(_currentGameId, _localPlayerName);
             }
         }
 
-        // Before every JoinGame: the server answers it with ExistingPlayers, which start the calls. Mic always open (#47 adds push-to-talk).
-        private async Task StartVoiceAsync(string localName)
+        // Before every JoinGame: the server answers it with ExistingPlayers, which start the calls.
+        // The mic reaches the room through TalkGate (push-to-talk / voice activity / mute).
+        private void StartVoice(string localName)
         {
             _voice.Join(localName);
-            if (_audio != null) return;
-            // off the UI thread: WASAPI objects made on an STA thread can't be used by NAudio's audio threads
-            var micId = AppConfig.Load().MicDeviceId; // read now: chosen on the first launch screen after this was made
-            var audio = await Task.Run(() => new WindowsAudio(_voice, micId));
-            if (Interlocked.CompareExchange(ref _audio, audio, null) != null) audio.Dispose(); // a rejoin raced us
+            _audio.Session = _voice;
         }
 
         private void StopVoice()
         {
+            _audio.Session = null;
             _voice.Leave();
-            Interlocked.Exchange(ref _audio, null)?.Dispose();
         }
 
         // Tracker loop thread
@@ -163,7 +167,7 @@ namespace LoLProximityChat.App.ViewModels
             _localPlayerName = myRiotId ?? Environment.UserName;
             _currentGameId = TestMode.Room;
             _testCts = new CancellationTokenSource();
-            await StartVoiceAsync(_localPlayerName);
+            StartVoice(_localPlayerName);
             _testRun = TestMode.RunAsync(_signalR, _localPlayerName, _testCts.Token);
         }
 
@@ -264,7 +268,7 @@ namespace LoLProximityChat.App.ViewModels
             _sentChampion = null;
             Console.WriteLine($"[JOIN] room {gameId}");
             Dispatcher.UIThread.Post(RoomPlayers.Clear); // the server sends ExistingPlayers for the new room
-            await StartVoiceAsync(localName);
+            StartVoice(localName);
             await _signalR.JoinGameAsync(_currentGameId, _localPlayerName);
         }
 
