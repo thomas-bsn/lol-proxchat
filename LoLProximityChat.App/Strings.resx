@@ -82,13 +82,13 @@
   <data name="Audio" xml:space="preserve"><value>AUDIO</value></data>
   <data name="Output" xml:space="preserve"><value>Output</value></data>
   <data name="InputVolume" xml:space="preserve"><value>Input volume</value></data>
-  <data name="OutputVolume" xml:space="preserve"><value>Output volume</value></data>
+  <data name="OutputVolume" xml:space="preserve"><value>Master volume</value></data>
   <data name="Level" xml:space="preserve"><value>Level</value></data>
-  <data name="HearYourself" xml:space="preserve"><value>Hear yourself</value></data>
-  <data name="NoiseEcho" xml:space="preserve"><value>Noise suppression and echo cancellation (Windows)</value></data>
+  <data name="HearYourself" xml:space="preserve"><value>Hear yourself (test)</value></data>
+  <data name="NoiseEcho" xml:space="preserve"><value>Noise and echo cancellation</value></data>
   <data name="PushToTalk" xml:space="preserve"><value>Push-to-talk</value></data>
   <data name="PushToTalkKey" xml:space="preserve"><value>Push-to-talk key</value></data>
-  <data name="Threshold" xml:space="preserve"><value>Threshold</value></data>
+  <data name="Threshold" xml:space="preserve"><value>Threshold (white line)</value></data>
   <data name="MuteShortcut" xml:space="preserve"><value>Mute mic</value></data>
   <data name="DeafenShortcut" xml:space="preserve"><value>Deafen</value></data>
   <data name="PressAKey" xml:space="preserve"><value>Press a key… (Esc cancels)</value></data>
@@ -98,4 +98,15 @@
   <data name="MicPillHint" xml:space="preserve"><value>Click to mute or unmute</value></data>
   <data name="MicLost" xml:space="preserve"><value>Your mic was unplugged: Windows' default is used until it comes back.</value></data>
   <data name="SpeakerLost" xml:space="preserve"><value>Your output was unplugged: Windows' default is used until it comes back.</value></data>
+  <data name="PushToTalkHint" xml:space="preserve"><value>Hold the key to talk, even in game.</value></data>
+  <data name="VoiceActivityHint" xml:space="preserve"><value>Your mic opens as soon as you talk.</value></data>
+  <data name="SpeakToTest" xml:space="preserve"><value>Talk to test</value></data>
+  <data name="HoldDelay" xml:space="preserve"><value>Delay before cut</value></data>
+  <data name="Deafen" xml:space="preserve"><value>Deafen</value></data>
+  <data name="Undeafen" xml:space="preserve"><value>Deafened, click to hear again</value></data>
+  <data name="YourMic" xml:space="preserve"><value>Your mic</value></data>
+  <data name="WhenVoiceSends" xml:space="preserve"><value>When your voice goes out</value></data>
+  <data name="Talk" xml:space="preserve"><value>Talk</value></data>
+  <data name="Key" xml:space="preserve"><value>Key</value></data>
+  <data name="Processing" xml:space="preserve"><value>Processing</value></data>
 </root>

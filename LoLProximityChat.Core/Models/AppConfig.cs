@@ -32,6 +32,7 @@ namespace LoLProximityChat.Core.Models
         public bool      Monitor         { get; set; }       // hear yourself
         public bool      VoiceProcessing { get; set; } = true; // Windows' noise suppression / echo cancellation
         public float     VoiceThreshold  { get; set; } = 0.4f; // voice activity, on the level bar's 0..1 scale
+        public int       VoiceHoldMs     { get; set; } = 300;  // voice activity, delay before the mic closes
         public Hotkey?   PushToTalk      { get; set; } // null = Hotkeys' default (V)
         public Hotkey?   MuteKey         { get; set; } // null = Ctrl+M
         public Hotkey?   DeafenKey       { get; set; } // null = Ctrl+D

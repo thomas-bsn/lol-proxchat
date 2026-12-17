@@ -82,13 +82,13 @@
   <data name="Audio" xml:space="preserve"><value>AUDIO</value></data>
   <data name="Output" xml:space="preserve"><value>Sortie</value></data>
   <data name="InputVolume" xml:space="preserve"><value>Volume du micro</value></data>
-  <data name="OutputVolume" xml:space="preserve"><value>Volume de sortie</value></data>
+  <data name="OutputVolume" xml:space="preserve"><value>Volume général</value></data>
   <data name="Level" xml:space="preserve"><value>Niveau</value></data>
-  <data name="HearYourself" xml:space="preserve"><value>T'entendre</value></data>
-  <data name="NoiseEcho" xml:space="preserve"><value>Suppression de bruit et annulation d'écho (Windows)</value></data>
+  <data name="HearYourself" xml:space="preserve"><value>M’entendre (test)</value></data>
+  <data name="NoiseEcho" xml:space="preserve"><value>Suppression de bruit et d’écho</value></data>
   <data name="PushToTalk" xml:space="preserve"><value>Push-to-talk</value></data>
   <data name="PushToTalkKey" xml:space="preserve"><value>Touche push-to-talk</value></data>
-  <data name="Threshold" xml:space="preserve"><value>Seuil</value></data>
+  <data name="Threshold" xml:space="preserve"><value>Seuil (trait blanc)</value></data>
   <data name="MuteShortcut" xml:space="preserve"><value>Couper le micro</value></data>
   <data name="DeafenShortcut" xml:space="preserve"><value>Sourdine</value></data>
   <data name="PressAKey" xml:space="preserve"><value>Appuie sur une touche… (Échap annule)</value></data>
@@ -98,4 +98,15 @@
   <data name="MicPillHint" xml:space="preserve"><value>Clique pour couper ou rallumer le micro</value></data>
   <data name="MicLost" xml:space="preserve"><value>Ton micro a été débranché : celui de Windows par défaut le remplace jusqu'à son retour.</value></data>
   <data name="SpeakerLost" xml:space="preserve"><value>Ta sortie a été débranchée : celle de Windows par défaut la remplace jusqu'à son retour.</value></data>
+  <data name="PushToTalkHint" xml:space="preserve"><value>Garde la touche enfoncée pour parler, même en jeu.</value></data>
+  <data name="VoiceActivityHint" xml:space="preserve"><value>Ton micro s’ouvre dès que tu parles.</value></data>
+  <data name="SpeakToTest" xml:space="preserve"><value>Parle pour tester</value></data>
+  <data name="HoldDelay" xml:space="preserve"><value>Délai avant coupure</value></data>
+  <data name="Deafen" xml:space="preserve"><value>Mettre en sourdine</value></data>
+  <data name="Undeafen" xml:space="preserve"><value>Sourdine active, cliquer pour réentendre</value></data>
+  <data name="YourMic" xml:space="preserve"><value>Ton micro</value></data>
+  <data name="WhenVoiceSends" xml:space="preserve"><value>Quand ta voix part</value></data>
+  <data name="Talk" xml:space="preserve"><value>Parler</value></data>
+  <data name="Key" xml:space="preserve"><value>Touche</value></data>
+  <data name="Processing" xml:space="preserve"><value>Traitement</value></data>
 </root>

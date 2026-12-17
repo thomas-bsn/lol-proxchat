@@ -31,6 +31,7 @@ namespace LoLProximityChat.App.ViewModels
             Audio.Settings.Monitor = config.Monitor;
             Talk.Mode = config.VoiceMode ?? TalkMode.PushToTalk;
             Talk.Threshold = config.VoiceThreshold;
+            Talk.HoldTime = TimeSpan.FromMilliseconds(config.VoiceHoldMs);
             _keys.PushToTalk = config.PushToTalk ?? _keys.PushToTalk;
             _keys.Mute = config.MuteKey ?? _keys.Mute;
             _keys.Deafen = config.DeafenKey ?? _keys.Deafen;
@@ -43,6 +44,7 @@ namespace LoLProximityChat.App.ViewModels
             _voiceProcessing = config.VoiceProcessing;
             _isVoiceActivity = Talk.Mode == TalkMode.VoiceActivity;
             _threshold = config.VoiceThreshold;
+            _holdMs = config.VoiceHoldMs;
             _micState = Talk.State;
 
             Talk.StateChanged += state => Dispatcher.UIThread.Post(() => MicState = Talk.State); // the latest, not the posted one
@@ -71,6 +73,9 @@ namespace LoLProximityChat.App.ViewModels
 
         [RelayCommand] private void ToggleMute() => Talk.Muted = !Talk.Muted;
         [RelayCommand] private void ToggleDeafen() => Talk.Deafened = !Talk.Deafened;
+
+        public string DeafenHint => Loc.T(IsDeafened ? "Undeafen" : "Deafen");
+        partial void OnIsDeafenedChanged(bool value) => OnPropertyChanged(nameof(DeafenHint));
 
         // ── Settings: devices ─────────────────────────────────────────────────
         [ObservableProperty] private IReadOnlyList<MicChoice> _mics = [];
@@ -138,6 +143,16 @@ namespace LoLProximityChat.App.ViewModels
         [NotifyPropertyChangedFor(nameof(ThresholdLine))]
         private double _threshold;
         partial void OnThresholdChanged(double value) { Talk.Threshold = (float)value; Save(c => c.VoiceThreshold = (float)value); }
+
+        [ObservableProperty] private double _holdMs;
+        partial void OnHoldMsChanged(double value)
+        {
+            Talk.HoldTime = TimeSpan.FromMilliseconds(value);
+            Save(c => c.VoiceHoldMs = (int)value);
+        }
+
+        [RelayCommand] private void PickPushToTalk() => IsVoiceActivity = false;
+        [RelayCommand] private void PickVoiceActivity() => IsVoiceActivity = true;
 
         public Avalonia.Thickness ThresholdLine => new(Threshold * LevelBarWidth, 0, 0, 0);
 

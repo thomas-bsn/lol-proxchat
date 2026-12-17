@@ -36,6 +36,10 @@ namespace LoLProximityChat.App.ViewModels
         [NotifyPropertyChangedFor(nameof(IsFirstLaunch), nameof(IsWaiting), nameof(IsInGame), nameof(IsTestMode), nameof(IsProblem), nameof(ShowBackdrop), nameof(ShowVoiceBar))]
         private AppScreen _screen = AppScreen.Waiting;
 
+        partial void OnScreenChanged(AppScreen value) => UpdateMicOpen();
+        // The mic is only open in a room, in the settings, or on the first launch (its level bar)
+        private void UpdateMicOpen() => Voice.Audio.SettingsOpen = IsSettingsOpen || IsFirstLaunch;
+
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(ProblemTitle), nameof(ProblemCause), nameof(ProblemFix))]
         private AppProblem _problem;
@@ -72,6 +76,10 @@ namespace LoLProximityChat.App.ViewModels
         [ObservableProperty] private IReadOnlyList<MicChoice> _mics = [];
         [ObservableProperty] private MicChoice? _selectedMic;
         [ObservableProperty] private bool _isPushToTalk = true;
+        partial void OnSelectedMicChanged(MicChoice? value) => Voice.Audio.Microphone = value?.Id; // first launch: the level bar follows the choice
+
+        [RelayCommand] private void PickPushToTalk() => IsPushToTalk = true;
+        [RelayCommand] private void PickVoiceActivity() => IsPushToTalk = false;
 
         // ── In game ───────────────────────────────────────────────────────────
         [ObservableProperty] private IReadOnlyList<PlayerCard> _allies  = [];
@@ -221,7 +229,7 @@ namespace LoLProximityChat.App.ViewModels
         private void ToggleSettings()
         {
             IsSettingsOpen = !IsSettingsOpen;
-            Voice.Audio.SettingsOpen = IsSettingsOpen; // the mic is only open in a room or here
+            UpdateMicOpen();
             if (IsSettingsOpen) Voice.RefreshDevices();
             else Voice.CancelCapture();
         }

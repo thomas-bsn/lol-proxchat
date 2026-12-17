@@ -30,6 +30,9 @@ public sealed class TalkGate(TimeProvider? time = null)
     // shortcut: the default is a guess (-36 dBFS), not measured on real mics; tune it once players try it
     public float Threshold { get; set; } = 0.4f;
 
+    // Voice activity: how long the mic stays open after the voice drops (settings' "delay before cut")
+    public TimeSpan HoldTime { get; set; } = Hold;
+
     public bool Muted { get => _muted; set => Set(() => _muted = value); }
 
     // The push-to-talk key, from Hotkeys
@@ -73,7 +76,7 @@ public sealed class TalkGate(TimeProvider? time = null)
     {
         var now = _time.GetUtcNow();
         if (level >= Threshold) _lastLoud = now;
-        _voice = level >= Threshold || (_voice && now - _lastLoud < Hold);
+        _voice = level >= Threshold || (_voice && now - _lastLoud < HoldTime);
     });
 
     MicState Compute() =>
