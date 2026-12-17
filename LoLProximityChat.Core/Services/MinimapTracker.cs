@@ -31,6 +31,13 @@ namespace LoLProximityChat.Core.Services
         public  TrackingState State { get; private set; } = TrackingState.Scanning;
         // Diagnostics: what the last tick saw
         public  string Debug { get; private set; } = "no capture yet";
+#if DEBUG
+        // Debug builds: every captured frame and what the tracker made of it, for CaptureRecorder (#50)
+        public  Action<Bitmap, (float x, float y)?>? FrameCaptured;
+        public  (int X, int Y, int Size) Region => (_minimapX, _minimapY, _minimapSize);
+        public  (float x, float y)? LastPixel => _lastPixel;
+        public  Dictionary<string, float> Scores => new(_currentScores);
+#endif
         private (float x, float y)?  _lastPixel;
         private (float x, float y)?  _lastGamePos;
         private DateTime _seenAt = DateTime.MinValue; // last time the icon was really found, not extrapolated
@@ -128,6 +135,9 @@ namespace LoLProximityChat.Core.Services
             };
 
             if (result.HasValue) _lastGamePos = result;
+#if DEBUG
+            FrameCaptured?.Invoke(bmp, SeenRecently());
+#endif
             return SeenRecently();
         }
 

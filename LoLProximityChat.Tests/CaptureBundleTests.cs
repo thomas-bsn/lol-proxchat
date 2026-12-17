@@ -1,0 +1,102 @@
+using LoLProximityChat.Core.Models;
+using LoLProximityChat.Core.Services;
+
+public class CaptureBundleTests
+{
+    [Fact]
+    public void Folder_is_room_and_local_start_time_with_unsafe_characters_replaced()
+    {
+        Assert.Equal("ab_c_d_2026-12-18_21-05-09", CaptureBundle.FolderName("ab/c:d", new DateTime(2026, 12, 18, 21, 5, 9)));
+    }
+}
+
+public class CaptureBundleTagTests
+{
+    [Theory]
+    [InlineData(187.44, "03-07.4")]
+    [InlineData(0, "00-00.0")]
+    [InlineData(-3, "00-00.0")]
+    [InlineData(3725.0, "62-05.0")]
+    public void Elapsed_tag_is_minutes_and_tenths_of_seconds_sortable(double seconds, string tag)
+        => Assert.Equal(tag, CaptureBundle.ElapsedTag(seconds));
+}
+
+public class CaptureBundleRosterTests
+{
+    private static PlayerInfo P(string name, string raw, int skin, string team, bool local = false) =>
+        new() { RiotId = name, ChampionName = "display", RawChampionName = raw, SkinId = skin, Team = team, IsLocalPlayer = local };
+
+    private static readonly List<PlayerInfo> Players =
+    [
+        P("Me#EUW", "game_character_displayname_MonkeyKing", 3, "ORDER", local: true),
+        P("Mate#EUW", "game_character_displayname_Ahri", 0, "ORDER"),
+        P("Foe#EUW", "game_character_displayname_Garen", 7, "CHAOS"),
+    ];
+
+    // The regexes of LoLProxChat's scripts/make-game-fixtures.py (roster()), commit f78993a
+    [Fact]
+    public void Log_lines_give_lolproxchat_fixture_script_the_own_team_and_skins()
+    {
+        var log = string.Join("\n", CaptureBundle.RosterLog(Players));
+
+        Assert.Equal("MonkeyKing", System.Text.RegularExpressions.Regex.Match(log, "Local champion: (.+?) →").Groups[1].Value);
+        Assert.Equal(["Ahri"], System.Text.RegularExpressions.Regex.Matches(log, @"Peer joined: .+? \(ALLY, (.+?)\)").Select(m => m.Groups[1].Value));
+        var skins = System.Text.RegularExpressions.Regex.Match(log, @"\[Skins\] Teammate icons: (.*)").Groups[1].Value.Split("; ");
+        Assert.Equal(["MonkeyKing skin 3 (Me#EUW)", "Ahri skin 0 (Mate#EUW)"], skins);
+    }
+
+    [Fact]
+    public void Champion_key_falls_back_to_the_display_name_without_a_raw_name()
+        => Assert.Equal("Wukong", CaptureBundle.ChampionKey(new PlayerInfo { ChampionName = "Wukong" }));
+}
+
+public class CaptureBudgetTests
+{
+    private static readonly DateTime T0 = new(2026, 12, 18, 21, 0, 0, DateTimeKind.Utc);
+
+    [Fact]
+    public void A_frame_is_due_once_per_interval()
+    {
+        var budget = new CaptureBudget(TimeSpan.FromSeconds(1), maxBytes: 1000);
+
+        Assert.True(budget.Due(T0, stateChanged: false));
+        Assert.False(budget.Due(T0.AddMilliseconds(500), stateChanged: false));
+        Assert.True(budget.Due(T0.AddMilliseconds(1000), stateChanged: false));
+    }
+
+    [Fact]
+    public void A_tracker_state_change_is_due_at_once()
+    {
+        var budget = new CaptureBudget(TimeSpan.FromSeconds(1), maxBytes: 1000);
+        budget.Due(T0, false);
+
+        Assert.True(budget.Due(T0.AddMilliseconds(200), stateChanged: true));
+    }
+
+    [Fact]
+    public void Nothing_is_due_past_the_size_cap()
+    {
+        var budget = new CaptureBudget(TimeSpan.FromSeconds(1), maxBytes: 1000);
+        budget.Add(600);
+        Assert.True(budget.Due(T0, true));
+        budget.Add(400);
+
+        Assert.True(budget.Full);
+        Assert.False(budget.Due(T0.AddSeconds(5), true));
+    }
+}
+
+public class CaptureSampleTests
+{
+    [Fact]
+    public void Sample_is_one_json_line_with_camel_case_fields()
+    {
+        var line = CaptureBundle.SampleLine(new CaptureSample(
+            File: "minimap/03-07.4_periodic.png", Utc: new DateTime(2026, 12, 18, 21, 0, 0, DateTimeKind.Utc), GameTime: 187.4,
+            RegionX: 1700, RegionY: 860, RegionSize: 210, State: "Locked", Pixel: [12.5f, 30f], GamePos: [893f, 12857f],
+            Scores: new() { ["12,30"] = 0.8f }, Debug: "d", Champion: "Ahri", RawChampion: "game_character_displayname_Ahri",
+            Skin: 3, Team: "ORDER", Dead: false));
+
+        Assert.Equal("""{"file":"minimap/03-07.4_periodic.png","utc":"2026-12-18T21:00:00Z","gameTime":187.4,"regionX":1700,"regionY":860,"regionSize":210,"state":"Locked","pixel":[12.5,30],"gamePos":[893,12857],"scores":{"12,30":0.8},"debug":"d","champion":"Ahri","rawChampion":"game_character_displayname_Ahri","skin":3,"team":"ORDER","dead":false}""", line);
+    }
+}

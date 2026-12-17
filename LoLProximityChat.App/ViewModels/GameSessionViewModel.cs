@@ -66,6 +66,9 @@ namespace LoLProximityChat.App.ViewModels
 
         // Diagnostic: last seen states
         private (float x, float y)? _lastPos;
+#if DEBUG
+        private CaptureRecorder? _recorder; // Debug builds: the game's minimap frames, for fixtures (#50)
+#endif
 
         public GameSessionViewModel(SignalRClient signalR, WindowsAudio audio)
         {
@@ -208,6 +211,9 @@ namespace LoLProximityChat.App.ViewModels
                     _sentChampion = sent;
             }
 
+#if DEBUG
+            _recorder?.OnState(state);
+#endif
             if (gameId != null && !_modelLoaded)
             {
                 _modelLoaded = true;
@@ -215,6 +221,11 @@ namespace LoLProximityChat.App.ViewModels
                 // League's window and settings are only known once the game runs
                 var (x, y, size) = AppConfig.Load().MinimapRegion();
                 _tracker.SetRegion(x, y, size);
+#if DEBUG
+                StopRecording();
+                try { _recorder = new CaptureRecorder(_tracker, gameId, state); }
+                catch (Exception e) { Console.WriteLine($"[Capture] not started: {e.Message}"); }
+#endif
 
                 // off the UI thread: the first load takes a while (the loop is stopped, nothing else uses the tracker)
                 await Task.Run(() => _tracker.LoadModel(
@@ -284,6 +295,9 @@ namespace LoLProximityChat.App.ViewModels
                 sb.AppendLine(Loc.T("DiagTracker", Loc.T(_tracker.State == TrackingState.Locked ? "TrackerLocked" : "TrackerScanning"),
                     _lastPos is { } p ? $"{p.x:F0}, {p.y:F0}" : "—"));
                 sb.AppendLine("  " + _tracker.Debug);
+#if DEBUG
+                sb.AppendLine("  captures: " + (_recorder?.Folder ?? CaptureRecorder.Root));
+#endif
                 var heard = _voice.ConnectedPeers.ToList();
                 sb.AppendLine(Loc.T("DiagRiftVoice", heard.Count == 0 ? "—" : string.Join(", ", heard)));
                 return sb.ToString().TrimEnd();
@@ -301,13 +315,25 @@ namespace LoLProximityChat.App.ViewModels
             _modelLoaded = false;
             _localPlayerName = "";
             await _trackerLoop.StopAsync();
+            StopRecording();
             _tracker.Reset();
             await EnsureConnectedAsync();
+        }
+
+        // Debug builds: zips the game's captures off the UI thread (tracker loop stopped first)
+        private void StopRecording()
+        {
+#if DEBUG
+            var recorder = _recorder;
+            _recorder = null;
+            if (recorder != null) Task.Run(recorder.Finish).LogErrors("Capture zip");
+#endif
         }
 
         public async Task OnGameEndedAsync()
         {
             await _trackerLoop.StopAsync(); // no position sent after leaving
+            StopRecording();
             StopVoice();
 
             if (_currentGameId != "")
@@ -325,6 +351,10 @@ namespace LoLProximityChat.App.ViewModels
         public async ValueTask DisposeAsync()
         {
             await _trackerLoop.StopAsync();
+#if DEBUG
+            try { _recorder?.Finish(); } catch (Exception e) { Console.WriteLine($"[Capture] zip failed: {e.Message}"); } // closing mid-game: zip before exiting
+            _recorder = null;
+#endif
             StopVoice();
             _tracker.Dispose();
             await _signalR.DisposeAsync();
