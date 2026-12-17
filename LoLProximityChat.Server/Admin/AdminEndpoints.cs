@@ -49,7 +49,7 @@ namespace LoLProximityChat.Server.Admin
 
             var api = app.MapGroup("/admin/api").RequireAuthorization();
 
-            api.MapGet("/state", (string? q, int? page, int? size, RoomService rooms, ServerStats stats, ResourceMonitor resources) =>
+            api.MapGet("/state", async (string? q, int? page, int? size, RoomService rooms, ServerStats stats, ResourceMonitor resources, RelayMonitor relay) =>
             {
                 var all = rooms.Snapshot();
                 var query = q?.Trim().ToLowerInvariant() ?? "";
@@ -73,6 +73,7 @@ namespace LoLProximityChat.Server.Admin
                         uptimeSeconds = (long)stats.Uptime.TotalSeconds,
                     },
                     resources = resources.Read(),
+                    relay = await relay.ReadAsync(),
                     rooms = new { total = all.Count, page = p, size = s, items = matches == null ? all.Skip((p - 1) * s).Take(s).ToList() : [] },
                     matches = matches == null ? null : new { total = matches.Count, page = p, size = s, items = matches.Skip((p - 1) * s).Take(s).ToList() },
                 });

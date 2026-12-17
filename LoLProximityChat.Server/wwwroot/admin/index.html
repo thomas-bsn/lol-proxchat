@@ -59,6 +59,15 @@ const tile = (label, value) => `<div class="tile"><span class="muted">${esc(labe
 const roomLink = (code, test) => `<a class="code" href="/admin/rooms/${encodeURIComponent(code)}" target="_blank" rel="noopener" aria-label="Open room ${esc(code)} in a new window">${esc(code)} <span aria-hidden="true" class="muted">↗</span></a>${test && code !== "TEST" ? '<span class="badge">TEST</span>' : ""}`;
 const team = (players, t) => players.filter((p) => p.team === t).map((p) => esc(riotName(p.riot)) + (p.champion ? ` (${esc(p.champion)})` : "")).join(", ");
 
+// TURN relay (coturn): live packets, ~50/s per relayed voice and direction; null: no relay configured
+function relayCard(r) {
+  if (!r) return "";
+  const body = !r.reachable ? '<p class="warn">Not answering</p>'
+    : `<p>${r.packetsPerSecond == null ? "…" : r.packetsPerSecond} packets / s relayed <span class="muted">· ~${r.packetsPerSecond == null ? "…" : Math.round(r.packetsPerSecond / 50)} voice streams</span></p>
+       <div class="row muted"><span>${r.allocations ?? "?"} relay sessions since start</span></div>`;
+  return `<div class="card"><div class="row spread"><strong>TURN relay</strong><span class="muted">coturn</span></div>${body}</div>`;
+}
+
 function renderState(s) {
   const h = s.health;
   $("server-info").textContent = `protocol v${h.minClientVersion} · version ${h.version} · up ${duration(h.uptimeSeconds)}`;
@@ -74,7 +83,8 @@ function renderState(s) {
     <div class="card"><div class="row spread"><strong>Machine</strong><span class="muted">${m.cores} cores · ${bytes(m.memoryTotalBytes)}</span></div>
       ${load ? meter("Load (1 min)", `${load[0]} of ${m.cores}`, load[0] / m.cores) : '<p class="muted">Load: unavailable</p>'}
       ${m.memoryTotalBytes ? meter("Memory", `${bytes(m.memoryTotalBytes - m.memoryAvailableBytes)} of ${bytes(m.memoryTotalBytes)}`, 1 - m.memoryAvailableBytes / m.memoryTotalBytes) : '<p class="muted">Memory: unavailable</p>'}
-      ${load ? `<div class="row muted"><span>Load 5 min ${load[1]}</span><span>15 min ${load[2]}</span></div>` : ""}</div>`);
+      ${load ? `<div class="row muted"><span>Load 5 min ${load[1]}</span><span>15 min ${load[2]}</span></div>` : ""}</div>`
+    + relayCard(s.relay));
 
   const searching = s.matches != null;
   $("match-text").hidden = !searching;
