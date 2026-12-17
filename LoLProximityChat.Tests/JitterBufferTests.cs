@@ -69,4 +69,18 @@ public class JitterBufferTests
 
         Assert.Equal(40, buffer.TargetMs);
     }
+
+    [Fact]
+    public void After_the_sender_stops_for_a_while_its_voice_plays_again_once_buffered()
+    {
+        // #63: a speaker stops sending while we are out of range, then comes back; RTP timestamps are not used
+        var buffer = new JitterBuffer();
+        buffer.Write(Frame(0.1f, 40));
+        Play(buffer, 40);
+        for (var i = 0; i < 100; i++) Play(buffer, 20); // 2 s of nothing: silence, one dry run only
+
+        Assert.Equal(60, buffer.TargetMs);
+        buffer.Write(Frame(0.2f, 60));
+        Assert.Equal(0.2f, Play(buffer, 20)[0]);
+    }
 }

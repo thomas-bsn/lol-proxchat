@@ -26,6 +26,7 @@ public sealed class VoiceRoom(
     readonly object _lock = new();
     readonly Dictionary<string, IVoicePeer> _peers = new();
     Dictionary<string, float> _volumes = new();
+    HashSet<string> _listeners = new(); // who hears us, from the server's ListenersUpdated: nobody until it says
     string? _me;
 
     // Before SignalRClient.JoinGameAsync: the server answers it with ExistingPlayers
@@ -44,6 +45,7 @@ public sealed class VoiceRoom(
             foreach (var peer in _peers.Values) peer.Close();
             _peers.Clear();
             _volumes = new();
+            _listeners = new();
         }
     }
 
@@ -131,6 +133,20 @@ public sealed class VoiceRoom(
             _volumes = volumes;
             foreach (var (name, peer) in _peers) peer.Volume = volumes.GetValueOrDefault(name);
         }
+    }
+
+    // ListenersUpdated (#63): the server decides who receives our voice, so a modified client out of range gets nothing
+    public void SetListeners(List<string> names)
+    {
+        lock (_lock) _listeners = names.ToHashSet();
+    }
+
+    // Capture thread: one Opus frame of our voice, to the peers that hear us only
+    public void SendOpus(byte[] packet)
+    {
+        IVoicePeer[] to;
+        lock (_lock) to = _peers.Where(p => _listeners.Contains(p.Key)).Select(p => p.Value).ToArray();
+        foreach (var peer in to) peer.SendOpus(packet);
     }
 
     IVoicePeer Add(string name)

@@ -9,12 +9,13 @@ namespace LoLProximityChat.Core.Services
         public string? LastError { get; private set; } // dernière erreur de connexion, affichée par le diagnostic
 
         // Bump when client and server stop understanding each other; the server turns away older clients
-        public const int ProtocolVersion = 4;
+        public const int ProtocolVersion = 5;
         public bool UpdateRequired { get; private set; }
 
         public event Action<string>?                         OnPlayerJoined;
         public event Action<string>?                         OnPlayerLeft;
         public event Action<Dictionary<string, float>>?      OnVolumesUpdated;
+        public event Action<List<string>>?                   OnListenersUpdated; // who hears us: our voice goes to them only (#63)
         public event Action<bool>?                           OnConnectionChanged;
         public event Action?                                 OnReconnected;
         public event Action<List<string>>?                   OnExistingPlayers;
@@ -42,6 +43,8 @@ namespace LoLProximityChat.Core.Services
                 name => OnPlayerLeft?.Invoke(name));
             _connection.On<Dictionary<string, float>>("VolumesUpdated",
                 volumes => OnVolumesUpdated?.Invoke(volumes));
+            _connection.On<List<string>>("ListenersUpdated",
+                names => OnListenersUpdated?.Invoke(names));
             _connection.On<List<string>>("ExistingPlayers",
                 names => OnExistingPlayers?.Invoke(names));
             _connection.On<string, string, string>("SignalReceived",

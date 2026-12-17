@@ -171,10 +171,18 @@
             }
         }
 
-        public Dictionary<string, (string connectionId, Dictionary<string, float> volumes)> ComputeVolumes(string gameId)
+        public Dictionary<string, (string connectionId, Dictionary<string, float> volumes)> ComputeVolumes(string gameId) =>
+            ComputeVolumes(gameId, out _);
+
+        // listeners: every player of the room → who hears it (volume > 0 for them), its voice goes to them only (#63).
+        // A player without a fresh position, or alone in range, gets nobody.
+        public Dictionary<string, (string connectionId, Dictionary<string, float> volumes)> ComputeVolumes(string gameId,
+            out Dictionary<string, (string connectionId, List<string> listeners)> listeners)
         {
             Dictionary<string, (string connectionId, (float x, float y) pos, bool dead)> positioned;
             List<string> unpositioned;
+            Dictionary<string, string> everyone;
+            listeners = new();
 
             lock (_lock)
             {
@@ -184,6 +192,7 @@
                 positioned   = room.Players.Where(p => p.Value.Position.HasValue && p.Value.PositionAt >= fresh)
                                    .ToDictionary(p => p.Key, p => (p.Value.ConnectionId, p.Value.Position!.Value, p.Value.Dead));
                 unpositioned = room.Players.Keys.Where(k => !positioned.ContainsKey(k)).ToList();
+                everyone     = room.Players.ToDictionary(p => p.Key, p => p.Value.ConnectionId);
             }
 
             var result = new Dictionary<string, (string, Dictionary<string, float>)>();
@@ -206,6 +215,9 @@
 
                 result[listener.Key] = (listener.Value.connectionId, volumes);
             }
+
+            foreach (var (speaker, connectionId) in everyone)
+                listeners[speaker] = (connectionId, result.Where(l => l.Value.Item2.GetValueOrDefault(speaker) > 0).Select(l => l.Key).ToList());
 
             LogVolumes(gameId, computed);
             return result;
