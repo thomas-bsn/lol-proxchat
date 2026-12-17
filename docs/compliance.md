@@ -1,0 +1,128 @@
+# Compliance with Riot's third-party rules
+
+Modeled on LoLProxChat's [`docs/compliance.md`](https://github.com/danthi123/LoLProxChat/blob/main/docs/compliance.md) (commit `6dd3951`, 2026-12-15), the reference project Rift Voice is built on. Every claim below describes Rift Voice's own code, with the file it lives in; where Rift Voice falls short, it is said under [Known gaps](#known-gaps).
+
+Rift Voice isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc. The app shows this notice at the bottom of its Settings panel.
+
+## What it does
+
+**League Client (LCU) API**, on `https://127.0.0.1:<port>` (`LoLProximityChat.Core/Services/LobbyPoller.cs`, `LcuLobby.cs`):
+
+- `GET /lol-summoner/v1/current-summoner`: your Riot ID and summoner icon.
+- `GET /lol-lobby/v2/lobby`: the custom lobby's members (ignored unless `gameConfig.isCustom` is true).
+- `GET /lol-summoner/v2/summoners/puuid/{puuid}`: a lobby member's Riot ID, when the lobby does not give it.
+
+The port and password come from `LeagueClientUx.exe`'s command line (`--app-port`, `--remoting-auth-token`, read through WMI `Win32_Process`), or from the client's `lockfile`, the way every LCU tool finds them. Read-only: the app never sends a `POST`, `PUT`, `PATCH` or `DELETE` to the client.
+
+**Live Client Data API**, on `https://127.0.0.1:2999` (`LoLProximityChat.Core/Services/LiveApiPoller.cs`), once a second while the game runs:
+
+- `GET /liveclientdata/activeplayer`: who you are.
+- `GET /liveclientdata/playerlist`: the ten players, their champion, team, skin and whether they are dead.
+- `GET /liveclientdata/gamestats`: game time.
+
+**Game settings file**: `Config/PersistedSettings.json` in League's install folder, read once per game for the minimap's size and side (`MinimapLayout.cs`). Read-only.
+
+**Minimap capture** (`LoLProximityChat.Core/Services/MinimapTracker.cs`), about 4.5 times a second (`TrackerLoop.cs`):
+
+- Finds League's window with `Process.GetProcessesByName("League of Legends").MainWindowHandle`, else `FindWindow` on its title, and reads its rectangle with `GetWindowRect`.
+- Copies the window's image with `PrintWindow(hwnd, hdc, PW_RENDERFULLCONTENT)`, the Win32 call screenshot tools use, then keeps only the minimap square and drops the rest. When the window is not found it falls back to `Graphics.CopyFromScreen` (a `BitBlt` of the screen) on the minimap square only.
+- Finds your champion's icon in that image with color blobs and LoLProxChat's ONNX champion classifier, on your PC. Only the resulting map position (two numbers, in game units) leaves the machine.
+
+No video frame of the game's render path is hooked: the capture asks Windows for the window's pixels, like OBS or the Snipping Tool.
+
+**Global keys** (`LoLProximityChat.Core/Audio/GlobalInput.cs`, ported from LoLProxChat's `global_keys.rs`): user-mode `WH_KEYBOARD_LL` and `WH_MOUSE_LL` hooks so push-to-talk, mute and deafen work while League has focus, the same mechanism Discord and OBS use. The hooks run in Rift Voice's own process, only observe, and pass every key and click on (`CallNextHookEx`). Rift Voice sends **no synthetic input** at all (no `SendInput`, unlike LoLProxChat's Caps Lock fix).
+
+**Calibration overlay** (`Views/CalibrationOverlay.axaml`): an optional window of Rift Voice's own, drawn over the screen to let you frame the minimap by hand. It paints outside League's process.
+
+**Public Riot and community assets**: champion splash art and data from Data Dragon (`ddragon.leagueoflegends.com`) and summoner icons from Community Dragon, for the player cards.
+
+## What it does not do
+
+- No reading of League's memory, no process injection, no DLL loading, no DirectX hooking.
+- No network packet interception, modification or replay. The only traffic is the app's own (LCU, Live Client Data, its server, its voice).
+- No automation and no game input: the app takes no in-game action and sends no keystroke or click, to League or anything else.
+- No decision aids: no timers, no builds, no enemy information on screen. The app shows the players of your game and who is talking.
+- No Riot Web API key, no use of Riot's servers beyond the public Data Dragon files.
+- No advertising, no payment: free and open source (AGPL-3.0).
+
+## What the server receives and keeps
+
+The server (`LoLProximityChat.Server`, SignalR hub `Hubs/ProximityHub.cs`) receives:
+
+- Your **Riot ID**, as soon as the League client is open (`SetRiotId`), so the players of a custom lobby can see who has Rift Voice open (`WhoHasRiftVoice`, at most 50 names per question). Kept in memory while you are connected.
+- The **room code**: the first 8 hex digits of a SHA-256 of the human players' Riot IDs (`Core/Services/GameRoom.cs`), so everyone in the same game lands in the same room without typing anything.
+- Your **position** on the map, your **dead/alive** state, and your **champion, skin and team**.
+- **WebRTC signaling** (offers, answers, ICE candidates, 16 KB at most each) to relay to another player of your room.
+
+It keeps:
+
+- In memory, per room: the players, their last position (unused after 5 s), and the last 500 events and 500 computed volume lines (with distances) for the admin dashboard. Distances never go to the clients. Gone when the room closes.
+- On disk, in the `/data` volume (`Services/HistoryStore.cs`, SQLite `riftvoice.db`): a summary of each game, **kept 30 days**: room code, start and end time, why it ended, and for each player their Riot ID, champion and team. No position, no voice, no log.
+- The admin dashboard's session keys (`/data/keys`).
+- The server's log: joins and leaves, by Riot ID and room.
+
+The server never receives any voice. It sees no audio at all, unless the TURN relay is used (below), which forwards encrypted packets it cannot read.
+
+## The proximity audio
+
+The server computes a volume for every pair of players in a room from their positions (`Services/RoomService.cs`, `CalculateVolume`, adapted from LoLProxChat's `server/src/volumes.ts` at commit `3d6c76b`):
+
+- **100 % up to 900 game units**, about the distance two ranged champions hold a lane at;
+- then a quadratic fade to **silence at 1350 units**, about a champion's sight range;
+- the same for allies and enemies.
+
+A player whose position is more than 5 s old (`StalePosition`), or who has none, is heard by nobody and hears nobody. The tracker itself stops sending 2 s after it last saw your icon (`MinimapTracker.LostAfter`): a lost tracker makes you silent rather than leaving you audible where you no longer are.
+
+**While dead**: the living never hear the dead. A dead player hears the players near their last position, for as long as the server still has a fresh position for them (5 s after the tracker last saw the icon).
+
+The volume does not say where a player is, only that they are within 1350 units. The cards on the app's screen show who you hear talking (`VoiceSession.cs`), so you do learn *which* player it is.
+
+## Voice: peer to peer, with a TURN relay
+
+Voice goes from player to player (WebRTC through SIPSorcery, Opus codec, `Core/Voice/`), encrypted end to end by WebRTC (DTLS-SRTP). Each app opens one connection to every other player of its room and applies the server's volume to what it receives.
+
+When two players cannot reach each other directly (strict NAT), the voice goes through a **TURN relay** (coturn, next to the server). The app gets short-lived TURN credentials from the server only while it is in a room with someone else (`GetIceServers`, `Services/TurnCredentials.cs`). The relay forwards encrypted packets; it cannot hear them.
+
+## Known gaps
+
+Measured against Riot's League policy, which rules out using "information not present in the game client" for an edge, and any "game-session-specific information that would be previously unknown to the player" ([League developer docs](https://developer.riotgames.com/docs/lol)):
+
+- **Fog of war is not respected.** Hearing is decided by distance alone. An enemy in a brush, behind a wall or in the fog, within 1350 units, is heard if they talk. This is the same gap as LoLProxChat's proximity mode. LoLProxChat's answer is its Camera mode (an enemy is heard only while their icon is drawn on your own minimap, which the game draws only for enemies your team sees); Rift Voice does not have it yet. Note that the minimap shows what your *team* sees, not only you, so even that check would let you hear an enemy that only a teammate sees.
+- **While dead**, hearing the players near your last position is information a dead player's screen does not give.
+- **Every voice reaches every app in the room.** The volume is applied by the listener's app, so a modified client could play enemies' voices at full volume from anywhere on the map. A fix is to have the server tell the *speaker's* app whom to send to, so that out-of-range players receive nothing.
+- **The volume is a side channel.** The server sends each listener a continuous volume per player, enemies included: a modified client learns that an enemy is within 1350 units, and between 900 and 1350 units it can work out the distance from the value. LoLProxChat documents the same channel in its `threat-model.md`.
+- **Not limited to custom games.** The room is joined from the custom lobby, but also from the Live Client Data API alone, for any game in which other players run the app (`GameSessionViewModel.OnStateAsync`). Rift Voice is meant for custom games; nothing stops it in matchmade games yet.
+- **`Process.MainModule`** is used to find League's install folder (`MinimapLayout.Load` on the game process, `LobbyPoller` on `LeagueClient`). On Windows this opens the process to list its loaded modules, which reads the module list from the target process. It is not a read of game data, and on the game process it is expected to be refused under Vanguard (the app then falls back to the folder the client reported), but `QueryFullProcessImageName` would avoid it entirely.
+- **Korea.** Riot has restricted LCU-using apps in Korea ([LCU API policy](https://www.riotgames.com/en/DevRel/changes-to-the-lcu-api-policy)). The app does not check the region: players in Korea should not run it.
+- **Unsupported endpoints.** Riot lists the LCU and Live Client Data APIs as officially unsupported: Riot can change them at any time, which would break the app.
+
+This is not legal advice, and none of it guarantees anything against action by Riot. It describes what the code does and the published rules.
+
+## Registration on developer.riotgames.com
+
+Riot asks third-party products to be registered and approved. LoLProxChat is registered (App ID 809090), approved on 2026-06-01 and resubmitted on 2026-11-27 after new features. Rift Voice is a separate product and needs its own registration.
+
+1. Sign in at https://developer.riotgames.com with a Riot account, then **Register Product**, type *Personal* or *Production* as Riot offers.
+2. Paste the description below.
+3. Write the App ID here: **App ID: `TODO`** (status: not registered yet).
+4. **Every new feature or change that affects what the app reads, sends or lets players hear must be added to the description and resubmitted**: Riot's [General Policies](https://developer.riotgames.com/policies/general) say "any new features or changes to a product must be audited". Update this page in the same change.
+5. Mention the Korea restriction (above) if the portal asks about regions.
+
+Description to paste:
+
+> Rift Voice is a free, open-source (AGPL-3.0) proximity voice chat for League of Legends custom games, for Windows: players hear each other louder the closer their champions are on the map. Source: https://github.com/thomas-bsn/riftvoice. It is built on LoLProxChat (App ID 809090) and uses its champion classifier.
+>
+> How it works: the app reads the League Client API (GET /lol-summoner/v1/current-summoner, /lol-lobby/v2/lobby, /lol-summoner/v2/summoners/puuid/{puuid}) for your Riot ID and the custom lobby's players, and the Live Client Data API (GET /liveclientdata/activeplayer, /playerlist, /gamestats) for the players of the game. It finds your champion on the minimap by capturing the minimap region of the game window with the standard Win32 PrintWindow call (screen BitBlt as fallback) and an on-device image classifier. Only the resulting map position, your Riot ID, champion, team and dead/alive state are sent to the Rift Voice server, which computes a volume per pair of players: full up to 900 units, fading to silence at 1350 units (about sight range), the same for allies and enemies; the dead are not heard by the living. Voice goes peer to peer between players over WebRTC (encrypted), through a TURN relay when needed. The server keeps a 30-day summary of each game (Riot IDs, champions, teams, times), no positions and no audio. Push-to-talk uses a low-level keyboard/mouse hook that only observes keys and passes them all on.
+>
+> It does not read game memory, inject into or hook the game, intercept network traffic, automate anything or send any input to the game, and shows no timers or enemy information. It is free with no ads.
+>
+> Known limits, stated plainly: hearing is by distance only, so a nearby enemy hidden by fog of war or a brush can be heard if they talk; a dead player hears players near where they died for a few seconds; the app does not block itself outside custom games or in Korea. We will change any of these if Riot asks, and update this description with every new feature.
+
+## References
+
+- [LoLProxChat `docs/compliance.md`](https://github.com/danthi123/LoLProxChat/blob/main/docs/compliance.md), the model for this page
+- [League of Legends third-party applications policy](https://support.riotgames.com/en-us/riot/events/third-party-applications)
+- [League developer docs: game policy](https://developer.riotgames.com/docs/lol)
+- [Riot Developer Portal: General Policies](https://developer.riotgames.com/policies/general)
+- [Changes to the LCU API policy](https://www.riotgames.com/en/DevRel/changes-to-the-lcu-api-policy)
+- [Vanguard FAQ for third-party applications](https://www.riotgames.com/en/DevRel/vanguard-faq)

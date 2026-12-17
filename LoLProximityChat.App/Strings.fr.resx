@@ -109,4 +109,5 @@
   <data name="Talk" xml:space="preserve"><value>Parler</value></data>
   <data name="Key" xml:space="preserve"><value>Touche</value></data>
   <data name="Processing" xml:space="preserve"><value>Traitement</value></data>
+  <data name="RiotNotice" xml:space="preserve"><value>Rift Voice n'est pas approuvé par Riot Games et ne reflète pas les opinions de Riot Games ni de quiconque officiellement impliqué dans la production ou la gestion des propriétés de Riot Games. Riot Games et toutes les propriétés associées sont des marques commerciales ou des marques déposées de Riot Games, Inc.</value></data>
 </root>

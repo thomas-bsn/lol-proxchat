@@ -17,6 +17,7 @@ namespace LoLProximityChat.Core.Services
         {
             var key = Normalize(championName);
             if (key == "monkeyking") key = "wukong"; // Riot's internal id for Wukong
+            if (key == "nunu") key = "nunuwillump"; // LoLProxChat labels say "Nunu _ Willump", the raw key says "Nunu"
             if (key == "") return -1;
 
             foreach (var (idx, name) in labels)

@@ -12,10 +12,10 @@ Each player runs the app alongside League of Legends. Your position is detected 
 ## Features
 
 - Proximity-based voice — volume scales with in-game distance
-- Fog of war aware — invisible champions can still be heard nearby
+- Distance only: a champion hidden by fog of war or a brush can still be heard nearby (see [docs/compliance.md](docs/compliance.md))
 - Calibration overlay — adjust minimap region directly over the game
 - Self-hostable server — run on your machine or homelab
-- TOS-safe — no memory reading, uses Riot's official Live Client API
+- No memory reading, no injection, no automation: Riot's local APIs and a capture of the minimap only (see [docs/compliance.md](docs/compliance.md))
 
 ## Getting started
 ```bash
@@ -113,6 +113,12 @@ Rift Voice is built on the work of [LoLProxChat](https://github.com/danthi123/Lo
 - **The idea**: proximity voice chat for League of Legends custom games, driven by the minimap.
 - **The champion classifier**: `champion_classifier.onnx` and `champion_labels.json` (in `LoLProximityChat.App/Core/Models/`) come from its [`models/`](https://github.com/danthi123/LoLProxChat/tree/main/models) folder.
 - **Methods**: where Rift Voice ports one of its solutions, the source file says so (file and version).
+
+## Riot Games
+
+Rift Voice isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+
+What the app does and doesn't do, against Riot's third-party rules: [docs/compliance.md](docs/compliance.md).
 
 ## License
 
