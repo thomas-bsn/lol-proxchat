@@ -44,6 +44,18 @@ namespace LoLProximityChat.Core.Services
                 .ToList();
         }
 
+        // GET /lol-gameflow/v1/session → gameData.isCustomGame. Absent, not true or unreadable = not a custom game.
+        public static bool IsCustomGame(string sessionJson)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(sessionJson);
+                return doc.RootElement.TryGetProperty("gameData", out var data) && data.ValueKind == JsonValueKind.Object
+                    && data.TryGetProperty("isCustomGame", out var custom) && custom.ValueKind == JsonValueKind.True;
+            }
+            catch (JsonException) { return false; }
+        }
+
         // A lobby member or GET /lol-summoner/v2/summoners/puuid/{puuid} → "GameName#TAG", or "".
         public static string RiotIdOf(string summonerJson)
         {

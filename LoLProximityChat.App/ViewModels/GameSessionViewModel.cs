@@ -25,6 +25,8 @@ namespace LoLProximityChat.App.ViewModels
         private string _localPlayerName = "";
         public string LocalPlayerName => _localPlayerName;
         public string CurrentGameId => _currentGameId;
+        // In game, but the League client doesn't say it's a custom game: no room (#64)
+        public bool NotCustomGame { get; private set; }
         private bool _isConnected = false;
 
         // Other players in the room (test mode shows them as cards). UI thread only.
@@ -185,12 +187,15 @@ namespace LoLProximityChat.App.ViewModels
             await OnGameEndedAsync(); // hang up and leave the TEST room
         }
 
-        public async Task OnStateAsync(GameState state)
+        // isCustomGame: the League client's gameflow says so (unreachable = false)
+        public async Task OnStateAsync(GameState state, bool isCustomGame)
         {
             await EnsureConnectedAsync();
 
             // Usually joined on the loading screen already: then nothing to join
             var gameId = GameRoom.TryGetGameId(state.Players, state.LocalPlayerName);
+            NotCustomGame = gameId != null && gameId != _currentGameId && !isCustomGame;
+            if (NotCustomGame) gameId = null; // customs only: never a room from the live API alone (Riot policy)
             if (gameId != null && gameId != _currentGameId)
                 await JoinRoomAsync(gameId, state.LocalPlayerName);
             if (gameId != null) _joinedAtLoading = false;
@@ -343,6 +348,7 @@ namespace LoLProximityChat.App.ViewModels
             _localPlayerName = "";
             _joinedAtLoading = false;
             _modelLoaded = false;
+            NotCustomGame = false;
             _sentPresence = null; // JoinGame made the room name our presence: say our Riot ID again
             _tracker.Reset();
             Dispatcher.UIThread.Post(RoomPlayers.Clear);

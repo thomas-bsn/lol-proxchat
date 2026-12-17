@@ -34,6 +34,9 @@ namespace LoLProximityChat.Core.Services
         // null while the League client is closed or has not answered. Read from any thread.
         public Summoner? LocalSummoner { get; private set; }
 
+        // The game the client runs (or lobby) is a custom game, by /lol-gameflow/v1/session. false when unknown.
+        public bool IsCustomGame { get; private set; }
+
         // Why the last poll found a room or not, for Diagnostics (technical, not translated)
         public string Status { get; private set; } = "—";
 
@@ -54,6 +57,7 @@ namespace LoLProximityChat.Core.Services
                 catch (Exception ex)
                 {
                     LocalSummoner = null;
+                    IsCustomGame = false;
                     Status = $"LCU error: {ex.GetBaseException().Message}"; // client closed or restarting
                 }
                 OnLobbyChanged?.Invoke(lobby);
@@ -74,6 +78,7 @@ namespace LoLProximityChat.Core.Services
             {
                 var lockfile = LockfilePath();
                 LocalSummoner = null;
+                IsCustomGame = false;
                 if (!File.Exists(lockfile)) { Status = $"League client not found (no LeagueClientUx process, no {lockfile})"; return null; }
                 if (LcuLobby.ParseLockfile(ReadShared(lockfile)) is not var (p, pw)) { Status = "unreadable lockfile"; return null; }
                 (port, password) = (p, pw);
@@ -95,6 +100,7 @@ namespace LoLProximityChat.Core.Services
             var me = await Get("/lol-summoner/v1/current-summoner");
             var local = me is null ? "" : LcuLobby.RiotIdOf(me);
             LocalSummoner = local == "" ? null : new Summoner(local, LcuLobby.ProfileIconOf(me!));
+            IsCustomGame = await Get("/lol-gameflow/v1/session") is { } session && LcuLobby.IsCustomGame(session);
 
             if (await Get("/lol-lobby/v2/lobby") is not { } lobbyJson) { Status = "no lobby"; return null; }
             if (LcuLobby.ParseMembers(lobbyJson) is not { } members) { Status = "not a custom lobby"; return null; }

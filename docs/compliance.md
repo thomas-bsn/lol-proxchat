@@ -91,7 +91,7 @@ Measured against Riot's League policy, which rules out using "information not pr
 - **While dead**, hearing the players near your last position is information a dead player's screen does not give.
 - **Every voice reaches every app in the room.** The volume is applied by the listener's app, so a modified client could play enemies' voices at full volume from anywhere on the map. A fix is to have the server tell the *speaker's* app whom to send to, so that out-of-range players receive nothing.
 - **The volume is a side channel.** The server sends each listener a continuous volume per player, enemies included: a modified client learns that an enemy is within 1350 units, and between 900 and 1350 units it can work out the distance from the value. LoLProxChat documents the same channel in its `threat-model.md`.
-- **Not limited to custom games.** The room is joined from the custom lobby, but also from the Live Client Data API alone, for any game in which other players run the app (`GameSessionViewModel.OnStateAsync`). Rift Voice is meant for custom games; nothing stops it in matchmade games yet.
+- **Not limited to custom games.** *Fixed (#64).* The room was joined from the Live Client Data API alone, for any game in which other players ran the app. Now `GameSessionViewModel.OnStateAsync` joins only if the League client's `GET /lol-gameflow/v1/session` says `gameData.isCustomGame` is true (`LcuLobby.IsCustomGame`); client unreachable or answer unreadable = no room. The test mode (Debug builds, room `TEST`) does not go through the Live API.
 - **`Process.MainModule`** is used to find League's install folder (`MinimapLayout.Load` on the game process, `LobbyPoller` on `LeagueClient`). On Windows this opens the process to list its loaded modules, which reads the module list from the target process. It is not a read of game data, and on the game process it is expected to be refused under Vanguard (the app then falls back to the folder the client reported), but `QueryFullProcessImageName` would avoid it entirely.
 - **Korea.** Riot has restricted LCU-using apps in Korea ([LCU API policy](https://www.riotgames.com/en/DevRel/changes-to-the-lcu-api-policy)). The app does not check the region: players in Korea should not run it.
 - **Unsupported endpoints.** Riot lists the LCU and Live Client Data APIs as officially unsupported: Riot can change them at any time, which would break the app.
@@ -116,7 +116,7 @@ Description to paste:
 >
 > It does not read game memory, inject into or hook the game, intercept network traffic, automate anything or send any input to the game, and shows no timers or enemy information. It is free with no ads.
 >
-> Known limits, stated plainly: hearing is by distance only, so a nearby enemy hidden by fog of war or a brush can be heard if they talk; a dead player hears players near where they died for a few seconds; the app does not block itself outside custom games or in Korea. We will change any of these if Riot asks, and update this description with every new feature.
+> Known limits, stated plainly: hearing is by distance only, so a nearby enemy hidden by fog of war or a brush can be heard if they talk; a dead player hears players near where they died for a few seconds; the app joins a room only in custom games, but does not block itself in Korea. We will change any of these if Riot asks, and update this description with every new feature.
 
 ## References
 

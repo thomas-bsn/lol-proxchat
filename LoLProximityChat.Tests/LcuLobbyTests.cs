@@ -57,4 +57,15 @@ public class LcuLobbyTests
     [Fact]
     public void Summoner_without_tag_gives_no_riot_id()
         => Assert.Equal("", LcuLobby.RiotIdOf("""{ "displayName": "Bob" }"""));
+
+    // GET /lol-gameflow/v1/session (trimmed): only a custom game gives a room (#64)
+    [Theory]
+    [InlineData("""{ "phase": "InProgress", "gameData": { "isCustomGame": true, "queue": { "id": -1 } } }""", true)]
+    [InlineData("""{ "phase": "InProgress", "gameData": { "isCustomGame": false, "queue": { "id": 420 } } }""", false)]
+    [InlineData("""{ "phase": "InProgress", "gameData": { "queue": { "id": 420 } } }""", false)]
+    [InlineData("""{ "phase": "None" }""", false)]
+    [InlineData("""{ "gameData": { "isCustomGame": "true" } }""", false)]
+    [InlineData("not json", false)]
+    public void Only_a_custom_game_session_counts_as_custom(string sessionJson, bool custom)
+        => Assert.Equal(custom, LcuLobby.IsCustomGame(sessionJson));
 }

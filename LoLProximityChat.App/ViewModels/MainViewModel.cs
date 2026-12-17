@@ -207,7 +207,8 @@ namespace LoLProximityChat.App.ViewModels
             if (!players.SequenceEqual(LobbyPlayers)) LobbyPlayers = players;
             LobbyHeader = $"{Loc.T("InYourLobby")} · {players.Count}";
 
-            RoomText = Session.CurrentGameId == "" ? "" : Loc.T("Room", Session.CurrentGameId);
+            RoomText = Session.CurrentGameId != "" ? Loc.T("Room", Session.CurrentGameId)
+                     : Session.NotCustomGame ? Loc.T("NotCustomGame") : "";
             DiagnosticText = Session.DiagnosticText + "\n" + Loc.T("DiagLobby", _lobbyPoller.Status);
         }
 
@@ -286,7 +287,7 @@ namespace LoLProximityChat.App.ViewModels
                     // a real game starts: stop test mode before joining its room
                     await Session.StopTestModeAsync();
                 }
-                await Session.OnStateAsync(state);
+                await Session.OnStateAsync(state, _lobbyPoller.IsCustomGame);
                 UpdateCards(state);
                 Refresh();
             }
