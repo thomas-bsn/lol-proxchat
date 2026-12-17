@@ -334,6 +334,7 @@ namespace LoLProximityChat.App.ViewModels
         private static readonly string ArtCacheDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RiftVoice", "art");
         private readonly Dictionary<string, Task<string?>> _artFetches = new();
+        private readonly Dictionary<string, int> _artTries = new();
         private readonly Dictionary<string, Bitmap?> _artBitmaps = new();
 
         // null until the download ends: cards are rebuilt on every Live API tick, which picks it up.
@@ -342,8 +343,13 @@ namespace LoLProximityChat.App.ViewModels
             if (urls.Count == 0) return null;
             if (!_artFetches.TryGetValue(urls[0], out var fetch))
                 _artFetches[urls[0]] = fetch = CardArt.FetchAsync(urls, ArtCacheDir, ArtHttp);
-            if (fetch.IsCompleted && !(fetch.IsCompletedSuccessfully && fetch.Result != null))
-                _artFetches[urls[0]] = FetchLaterAsync(urls); // offline or Data Dragon down: try again in 30 s
+            // offline or Data Dragon slow: 5 more tries, 5 s apart, then the tinted placeholder stays
+            if (fetch.IsCompleted && !(fetch.IsCompletedSuccessfully && fetch.Result != null)
+                && _artTries.GetValueOrDefault(urls[0]) < 5)
+            {
+                _artTries[urls[0]] = _artTries.GetValueOrDefault(urls[0]) + 1;
+                _artFetches[urls[0]] = FetchLaterAsync(urls);
+            }
             if (!fetch.IsCompletedSuccessfully || fetch.Result is not { } path) return null;
             if (!_artBitmaps.TryGetValue(path, out var bitmap))
             {
@@ -366,7 +372,7 @@ namespace LoLProximityChat.App.ViewModels
 
         private Bitmap? Splash(PlayerInfo p)
         {
-            var art = Art(CardArt.SplashUrls(p.RawChampionName, ArtSkin(p)));
+            var art = Art(CardArt.SplashUrls(p.RawChampionName, ArtSkin(p), p.ChampionName));
             return art != null && p.IsDead ? Grey(art) : art;
         }
 
@@ -397,7 +403,7 @@ namespace LoLProximityChat.App.ViewModels
 
         private static async Task<string?> FetchLaterAsync(IReadOnlyList<string> urls)
         {
-            await Task.Delay(TimeSpan.FromSeconds(30));
+            await Task.Delay(TimeSpan.FromSeconds(5));
             return await CardArt.FetchAsync(urls, ArtCacheDir, ArtHttp);
         }
 
