@@ -1,0 +1,206 @@
+using LoLProximityChat.Core.Services;
+
+namespace LoLProximityChat.Tests.Cv;
+
+// Scenes from #39 played frame by frame through MinimapDetector, in the spirit of LoLProxChat's
+// tests/cv/tracking-simulation.test.ts (commit f78993a). Time is simulated: one frame every 220 ms like TrackerLoop.
+public class TrackingSimulationTests
+{
+    private const double FrameMs = 220;
+    private readonly MinimapDetector _d = new();
+    private double _now = 1000;
+
+    private (float x, float y)? Play(MinimapScene s, Func<IReadOnlyList<MinimapDetector.Blob>, float[]>? classify = null)
+    {
+        _now += FrameMs;
+        return _d.Process(s.Rgba, MinimapScene.Size, MinimapScene.Size, _now, classify);
+    }
+
+    private (float x, float y)? PlayFor(double seconds, Func<int, MinimapScene> scene, Func<IReadOnlyList<MinimapDetector.Blob>, float[]>? classify = null)
+    {
+        (float x, float y)? last = null;
+        int n = (int)Math.Ceiling(seconds * 1000 / FrameMs);
+        for (int i = 0; i < n; i++) last = Play(scene(i), classify);
+        return last;
+    }
+
+    private static void Near((float x, float y)? game, double px, double py, double tolPx = 3)
+    {
+        Assert.True(game.HasValue, "no position");
+        var (x, y) = MinimapScene.ToPixel(game!.Value);
+        Assert.True(Math.Abs(x - px) <= tolPx && Math.Abs(y - py) <= tolPx, $"at ({x:F0},{y:F0}), expected ({px},{py})");
+    }
+
+    [Fact]
+    public void Locks_on_the_icon_with_the_movement_trail_not_on_a_nearer_ally()
+    {
+        var pos = PlayFor(2, _ => new MinimapScene().Ally(60, 60).Self(150, 150, trail: (1, 0)));
+
+        Assert.Equal(TrackingState.Locked, _d.State);
+        Near(pos, 150, 150);
+        Assert.True(_d.Seen);
+    }
+
+    // ── the camera rectangle picks ours (#39: which icon is ours) ──
+    [Fact]
+    public void The_camera_rectangle_moves_a_lock_from_a_teammate_to_the_icon_it_keeps_on_screen()
+    {
+        // No trail, no classifier: the scan can only guess, and takes the teammate first (raster order)
+        MinimapScene Scene(int _) => new MinimapScene().Ally(60, 60).Ally(180, 160).Camera(140, 130, 80, 60);
+        Near(PlayFor(2, Scene), 60, 60);
+
+        var pos = PlayFor(20, Scene); // 15 s switch cooldown, 10 s of readable camera
+        Near(pos, 180, 160);
+    }
+
+    [Fact]
+    public void After_losing_us_the_rescan_takes_our_icon_back_not_the_teammate()
+    {
+        MinimapScene Scene(int _) => new MinimapScene().Ally(60, 60).Self(180, 160).Camera(140, 130, 80, 60);
+        Near(PlayFor(20, Scene), 180, 160);
+        PlayFor(6, _ => new MinimapScene().Ally(60, 60).Camera(140, 130, 80, 60)); // ours hidden 6 s
+        Assert.Equal(TrackingState.Scanning, _d.State);
+        Assert.False(_d.Seen);
+
+        Near(PlayFor(2, Scene), 180, 160);
+    }
+
+    // ── two allies glued together (#39: volume stuck at 39 % / 57 % side by side) ──
+    private const int PairGap = 18; // his OFFSET: the two rings merge into one blob too wide for an icon
+
+    private (double x, double y) LockThenJoin()
+    {
+        for (int i = 0; i < 10; i++) Play(new MinimapScene().Self(80 + i, 150, trail: (-1, 0)));
+        // the teammate walks in from 50 px away and settles beside us
+        for (int i = 0; i < 8; i++)
+        {
+            double x = 90 + i;
+            Play(new MinimapScene().Self(x, 150).Ally(x + Math.Max(PairGap, 50 - 4 * i), 150));
+        }
+        return (98, 150);
+    }
+
+    [Fact]
+    public void The_pair_really_merges_into_a_blob_the_icon_filter_rejects()
+    {
+        var s = new MinimapScene().Self(100, 150).Ally(100 + PairGap, 150);
+        Assert.DoesNotContain(MinimapDetector.FindIcons(s.Rgba, MinimapScene.Size, MinimapScene.Size, MinimapScene.IconDiam), b => b.Teal);
+    }
+
+    [Fact]
+    public void Walking_glued_to_a_teammate_stays_on_our_side_without_losing_us()
+    {
+        var (x0, y) = LockThenJoin();
+        for (int i = 0; i < 40; i++) // 9 s: past the 5 s that used to force a rescan
+        {
+            double x = x0 + i;
+            var pos = Play(new MinimapScene().Self(x, y).Ally(x + PairGap, y));
+            Assert.True(_d.Seen, $"frame {i}: not seen");
+            Assert.Equal(TrackingState.Locked, _d.State);
+            var (px, _) = MinimapScene.ToPixel(pos!.Value);
+            Assert.True(Math.Abs(px - x) <= 8 && Math.Abs(px - x) < Math.Abs(px - (x + PairGap)), $"frame {i}: at {px:F0}, self {x}");
+        }
+    }
+
+    [Fact]
+    public void When_the_pair_splits_the_lock_goes_with_the_player()
+    {
+        var (x0, y) = LockThenJoin();
+        for (int i = 0; i < 12; i++) Play(new MinimapScene().Self(x0 + i, y).Ally(x0 + i + PairGap, y));
+        double sx = x0 + 12;
+        (float x, float y)? pos = null;
+        for (int i = 0; i < 24; i++) pos = Play(new MinimapScene().Self(sx, y - i).Ally(sx + PairGap + i, y + i));
+        Near(pos, sx, y - 23);
+    }
+
+    [Fact]
+    public void Recalling_from_beside_a_teammate_does_not_hand_the_lock_to_them()
+    {
+        var (x0, y) = LockThenJoin();
+        for (int i = 0; i < 12; i++) Play(new MinimapScene().Self(x0 + i, y).Ally(x0 + i + PairGap, y));
+        double mate = x0 + 12 + PairGap;
+        for (int i = 0; i < 60; i++) // 13 s: ours gone, the teammate stays then walks off
+        {
+            var pos = Play(new MinimapScene().Ally(mate + i / 2, y));
+            if (i >= 10) Assert.False(_d.Seen, $"frame {i}: followed the teammate");
+            if (pos is { } p) Assert.True(Math.Abs(MinimapScene.ToPixel(p).x - (mate + i / 2)) > 6 || !_d.Seen);
+        }
+    }
+
+    // ── recall / teleport to base ──
+    [Fact]
+    public void A_recall_is_lost_within_a_frame_and_found_again_walking_out_of_the_base()
+    {
+        Near(PlayFor(2, _ => new MinimapScene().Ally(200, 60).Self(140, 120, trail: (-1, 1))), 140, 120);
+
+        // gone from lane: not seen from the first frame (MinimapTracker stops sending after 2 s)
+        Play(new MinimapScene().Ally(200, 60));
+        Assert.False(_d.Seen);
+
+        // in the fountain (bottom-left), walking out with its trail: taken however far it is
+        (float x, float y)? pos = null;
+        for (int i = 0; i < 40; i++) pos = Play(new MinimapScene().Ally(200, 60).Self(20 + i, 255 - i, trail: (-1, 1)));
+        Assert.True(_d.Seen);
+        Near(pos, 59, 216);
+    }
+
+    [Fact]
+    public void A_teammate_standing_across_the_map_is_not_taken_after_losing_us()
+    {
+        PlayFor(2, _ => new MinimapScene().Ally(220, 40).Self(140, 140, trail: (-1, 1)));
+        PlayFor(12, _ => new MinimapScene().Ally(220, 40)); // we died
+        Assert.False(_d.Seen);
+        Assert.Equal(TrackingState.Scanning, _d.State);
+    }
+
+    // ── death / disappear ──
+    [Fact]
+    public void Dying_holds_where_we_were_and_never_jumps_to_an_ally()
+    {
+        PlayFor(2, _ => new MinimapScene().Ally(200, 200).Self(100, 100, trail: (-1, 0)));
+        for (int i = 0; i < 30; i++)
+        {
+            var pos = Play(new MinimapScene().Ally(200, 200));
+            Assert.False(_d.Seen);
+            if (pos is { } p) Assert.True(MinimapScene.ToPixel(p).x < 150, "moved onto the ally");
+        }
+    }
+
+    // ── minions and turrets ──
+    [Fact]
+    public void Never_locks_on_a_minion_wave_or_a_turret()
+    {
+        PlayFor(3, _ => new MinimapScene().Minions(100, 100).Turret(200, 200));
+        Assert.Equal(TrackingState.Scanning, _d.State);
+        Assert.Null(_d.Position);
+    }
+
+    [Fact]
+    public void A_minion_wave_where_the_champion_was_does_not_inherit_the_lock()
+    {
+        PlayFor(2, _ => new MinimapScene().Self(120, 120, trail: (-1, 0)));
+        PlayFor(3, _ => new MinimapScene().Minions(122, 120));
+        Assert.False(_d.Seen);
+    }
+
+    // ── the classifier as support ──
+    [Fact]
+    public void An_ally_the_classifier_does_not_vouch_for_is_not_followed_into_the_far_field()
+    {
+        float[] Silent(IReadOnlyList<MinimapDetector.Blob> icons) => icons.Select(_ => 0f).ToArray();
+        PlayFor(2, _ => new MinimapScene().Self(100, 100, trail: (-1, 0)), Silent);
+        // ours vanishes, an ally walks in 30 px away (inside the jump radius, outside the near field)
+        PlayFor(2, _ => new MinimapScene().Ally(130, 100), Silent);
+        Assert.False(_d.Seen);
+    }
+
+    [Fact]
+    public void An_icon_the_classifier_is_sure_of_is_reacquired_across_the_map()
+    {
+        float[] Sure(IReadOnlyList<MinimapDetector.Blob> icons) => icons.Select(b => b.Cx > 180 ? 0.95f : 0.01f).ToArray();
+        PlayFor(2, _ => new MinimapScene().Self(60, 200, trail: (-1, 0)), Sure);
+        var pos = PlayFor(3, _ => new MinimapScene().Ally(220, 60), Sure);
+        Assert.True(_d.Seen);
+        Near(pos, 220, 60);
+    }
+}

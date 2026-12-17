@@ -1,0 +1,901 @@
+namespace LoLProximityChat.Core.Services
+{
+    public enum TrackingState { Scanning, Locked }
+
+    // Finds the local champion on a minimap capture (plain RGBA, top-down rows, the minimap only) and follows it.
+    // No Windows dependency, so the whole thing runs in the Linux tests; MinimapTracker only captures and runs the model.
+    //
+    // Ported from LoLProxChat (danthi123, AGPL-3.0), src/services/tracking.ts and tracking-helpers.ts at commit f78993a,
+    // reduced to: own-team icon = a teal ring (fill band, or a round ring round teal art), the annulus check from
+    // docs/plans/2026-06-03-cv-ring-annulus-detection.md, the camera rectangle's dwell to tell our icon from a
+    // teammate's, prediction + jump radius + continuity while locked, merged icons followed as a pair, and the
+    // classifier only as support (normalized, smoothed, re-acquisition). Left out: enemy-icon occlusion, the
+    // wrong-lock evidence, skin matching, RESET, visible enemies.
+    public sealed class MinimapDetector
+    {
+        public sealed record Blob(bool Teal, int Pixels, float Cx, float Cy, int MinX, int MaxX, int MinY, int MaxY, float FillRatio)
+        {
+            public int Width => MaxX - MinX + 1;
+            public int Height => MaxY - MinY + 1;
+        }
+
+        public readonly record struct AnnulusFeatures(double RingTeal, double CenterTeal)
+        {
+            public double Score => RingTeal - CenterTeal;
+        }
+
+        // Provisional, from his Garen crops (ring_teal >= 0.10: 90 % recall, 93 % specificity); re-tune on our captures
+        public const double RingMin = 0.10, AnnulusMin = 0.05;
+
+        // The icon is ~8.7 % of the minimap's side (tracking.ts: Math.round(width * 0.087))
+        public static int IconDiamFor(int minimapSize) => Math.Max(6, (int)(minimapSize * 0.087f));
+
+        // Own-team (teal) and enemy (red) champion icons in a frame
+        public static List<Blob> FindIcons(byte[] rgba, int w, int h, int iconDiam)
+        {
+            var mask = Dilate(CreateMask(rgba, w, h), w, h);
+            return FindIcons(mask, w, h, iconDiam, FindBlobs(mask, w, h));
+        }
+
+        // ── Tracking state ─────────────────────────────────────────────────────
+        // All positions below are region pixels (0..size), floats; game units only at the edges.
+        private const double TunedFps = 8;               // tracking.ts TUNED_FPS: its EMAs were tuned per frame at 8 fps
+        private const double ForcedReacquireHoldMs = 5000, ClassifierEveryMs = 500;
+        private const float ClsFollowThreshold = 0.2f, FarReacquireThreshold = 0.9f, FarReacquireMinRaw = 0.3f;
+        private const double MaxStackedMs = 15_000;
+        private const int BystanderVouchRuns = 3;
+
+        private int _size, _diam;
+        public TrackingState State { get; private set; } = TrackingState.Scanning;
+        // The icon itself was found on the last frame (not extrapolated, not held)
+        public bool Seen { get; private set; }
+        // Last reported position in game units (0-15000), extrapolated during a hold; null before the first lock
+        public (float x, float y)? Position { get; private set; }
+        public string Debug { get; private set; } = "";
+        // Region pixel of the last position, and the smoothed classifier score per icon ("cx,cy"), for the Debug recorder
+        public (float x, float y)? LastPixel => _last;
+        public Dictionary<string, float> Scores => _clsSmoothed.GroupBy(s => $"{s.x:F0},{s.y:F0}").ToDictionary(g => g.Key, g => g.First().score);
+        public (int x0, int y0, int x1, int y1)? CameraBox { get; private set; }
+
+        private (float x, float y)? _last;
+        private float _velX, _velY;
+        private double _lastTickMs = -1, _dtSec = 1 / TunedFps;
+        private double _holdStartMs, _scanStartMs = -1, _lastMovementMs, _lastLockChangeMs = double.NegativeInfinity;
+        private int _lockedTicks;
+        private (float x, float y)? _lostAt;
+        private double _lostAtMs;
+        private (float x, float y)? _lastSeenGame;
+
+        // classifier: smoothed (normalized to the best icon in view, then EMA) and raw scores, by icon centre
+        private List<(float x, float y, float score)> _clsSmoothed = new(), _clsRaw = new();
+        private double _lastClsRunMs = double.NegativeInfinity;
+        private bool _hasClassifier;
+
+        // merged with a teammate's icon (StackStep)
+        private bool _stacked, _stackWasWide;
+        private double _stackSinceMs;
+        private int _stackPeakPixels, _fullIconPixels;
+        private (float x, float y)? _stackOffset, _stackPartner, _lastClean;
+        private double _lastCleanMs;
+        private List<Blob> _stackBlobs = new();
+
+        // icons left beside where we were lost: someone else's, until the classifier vouches for them
+        private sealed class Bystander { public float X, Y; public int Vouched; public double LastRunMs; }
+        private List<Bystander> _bystanders = new();
+        private List<Blob> _bystanderBlobs = new();
+
+        private readonly CameraDwell _dwell = new();
+
+        /// <summary>One frame: the minimap only, RGBA rows top-down. <paramref name="classify"/> (optional) gets the
+        /// own-team icons at most every 500 ms and returns, for each, the model's probability that it is our champion.
+        /// Returns <see cref="Position"/>.</summary>
+        public (float x, float y)? Process(byte[] rgba, int w, int h, double nowMs,
+                                           Func<IReadOnlyList<Blob>, float[]>? classify = null)
+        {
+            if (w != _size) { Reset(); _size = w; _diam = IconDiamFor(w); }
+            _dtSec = _lastTickMs < 0 ? 1 / TunedFps : Math.Clamp((nowMs - _lastTickMs) / 1000, 0, 1);
+            _lastTickMs = nowMs;
+            _hasClassifier = classify != null;
+            Seen = false;
+
+            var mask = Dilate(CreateMask(rgba, w, h), w, h);
+            var all = FindBlobs(mask, w, h);
+            var icons = ExcludeBystanders(FindIcons(mask, w, h, _diam, all).Where(b => b.Teal).ToList());
+            _stackBlobs = all.Where(IsPossibleStack).ToList();
+
+            var (white, viewport) = BuildWhiteMasks(rgba, w, h);
+            CameraBox = DescribeViewport(viewport, w, h);
+            var own = icons.Concat(_bystanderBlobs).ToList();
+            _dwell.Update(own.Select(b => (b.Cx, b.Cy)).ToList(), CameraBox, nowMs, _dtSec * 1000, _diam);
+
+            if (classify != null && own.Count > 0 && nowMs - _lastClsRunMs >= ClassifierEveryMs)
+            {
+                _lastClsRunMs = nowMs;
+                UpdateClassifierScores(own, classify(own));
+            }
+
+            float WhiteScore(Blob b) => WhitePixelScore(b, white, viewport, w, h);
+            if (State == TrackingState.Scanning) HandleScanning(icons, WhiteScore, nowMs);
+            else HandleLocked(icons, WhiteScore, nowMs);
+
+            Debug = $"{icons.Count} ally icon(s) · camera {(CameraBox != null ? "seen" : "not seen")}" +
+                    (_stacked ? " · merged with a teammate" : "") +
+                    (_holdStartMs > 0 ? $" · lost {(nowMs - _holdStartMs) / 1000:F1}s" : "") +
+                    (_clsSmoothed.Count > 0 ? $" · best score {_clsSmoothed.Max(s => s.score):F2}" : "");
+            return Position;
+        }
+
+        public void Reset()
+        {
+            State = TrackingState.Scanning;
+            Seen = false;
+            Position = null;
+            _last = null; _lastSeenGame = null; _lostAt = null;
+            _velX = _velY = 0;
+            _holdStartMs = _lastMovementMs = 0; _lockedTicks = 0;
+            _scanStartMs = _lastTickMs = -1;
+            _lastLockChangeMs = _lastClsRunMs = double.NegativeInfinity;
+            _clsSmoothed = new(); _clsRaw = new();
+            _stacked = false; _stackOffset = _stackPartner = _lastClean = null;
+            _bystanders = new(); _bystanderBlobs = new();
+            _dwell.Reset();
+        }
+
+        private (float x, float y) ToGame(float px, float py)
+            => (Math.Clamp(px / _size, 0f, 1f) * 15000f, (1f - Math.Clamp(py / _size, 0f, 1f)) * 15000f);
+
+        private static float Dist(float ax, float ay, float bx, float by) => MathF.Sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by));
+
+        private void Report(float px, float py, bool seen)
+        {
+            _last = (px, py);
+            Position = ToGame(px, py);
+            if (!seen) return;
+            Seen = true;
+            _lastSeenGame = Position;
+        }
+
+        // ── Scanning (tracking.ts handleScanning) ──────────────────────────────
+        private void HandleScanning(List<Blob> icons, Func<Blob, float> white, double now)
+        {
+            if (_scanStartMs < 0) _scanStartMs = now;
+            // a bystander with our movement path drawn from it is us after all
+            var pathed = _bystanderBlobs.Where(b => white(b) > 0).ToList();
+            if (pathed.Count > 0)
+            {
+                _bystanders.RemoveAll(o => pathed.Any(b => b.Cx == o.X && b.Cy == o.Y));
+                _bystanderBlobs = _bystanderBlobs.Except(pathed).ToList();
+                icons = icons.Concat(pathed).ToList();
+            }
+            if (icons.Count == 0) return;
+
+            // wait for the classifier's smoothing to settle (half that without one)
+            if (now - _scanStartMs < (_hasClassifier ? 1000 : 500)) return;
+
+            // the icon the player has kept on screen while the others were not is us
+            if (CameraDwell.Favourite(_dwell.Readings()) is { } fav && !BeyondReach(fav.X, fav.Y, now, baseOk: true)
+                && NearestBlob(icons, fav.X, fav.Y, NearField) is { } pick)
+            {
+                LockOn(pick, now, $"camera, on screen {fav.Dwell:P0}");
+                return;
+            }
+
+            var cls = icons.Select(b => ClsScore(b, _clsSmoothed)).ToList();
+            bool usable = _hasClassifier && cls.Any(s => s > 0);
+            Blob? best = null; float bestScore = float.NegativeInfinity;
+            for (int i = 0; i < icons.Count; i++)
+            {
+                var b = icons[i];
+                float ws = white(b), ring = Math.Min(1f, b.Pixels * (1 - b.FillRatio) / 200f);
+                float score = usable ? (cls[i] * 0.45f + ws * 0.25f + ring * 0.10f) / 0.80f
+                                     : (ws * 0.35f + ring * 0.25f) / 0.60f;
+                // after losing us: an icon nothing identifies, further than we could have walked, is someone else
+                // (white pixels alone do not identify; in a base a movement path does: a recall lands there)
+                if (_lostAt != null)
+                {
+                    bool identified = usable && cls[i] >= 0.5f && ClsScore(b, _clsRaw) >= FarReacquireMinRaw;
+                    if (!identified && BeyondReach(b.Cx, b.Cy, now, baseOk: ws >= 0.5f)) continue;
+                }
+                if (score > bestScore) { bestScore = score; best = b; }
+            }
+            if (best != null) LockOn(best, now, $"composite {bestScore:F2}");
+        }
+
+        private float NearField => Math.Max(10, _diam);
+
+        // tracking-helpers.ts rescanReachPx / isInBaseZone
+        private bool BeyondReach(float x, float y, double now, bool baseOk)
+        {
+            if (_lostAt is not { } lost) return false;
+            double reach = _diam * 2 + 8 * Math.Max(0, now - _lostAtMs) / 1000;
+            if (Dist(x, y, lost.x, lost.y) <= reach) return false;
+            return !baseOk || !InBase(ToGame(x, y));
+        }
+
+        private static bool InBase((float x, float y) p)
+        {
+            const float r = 0.2f * 15000f;
+            return MathF.Sqrt(p.x * p.x + p.y * p.y) <= r || Dist(p.x, p.y, 15000f, 15000f) <= r;
+        }
+
+        private void LockOn(Blob b, double now, string why)
+        {
+            State = TrackingState.Locked;
+            _velX = _velY = 0;
+            _lockedTicks = 0;
+            _holdStartMs = 0;
+            _lostAt = null;
+            _stacked = false;
+            _bystanders.Clear();
+            _lastLockChangeMs = now;
+            Report(b.Cx, b.Cy, seen: true);
+            Console.WriteLine($"[Tracker] LOCKED ({why}) pixel=({b.Cx:F0},{b.Cy:F0}) game=({Position!.Value.x:F0},{Position.Value.y:F0})");
+        }
+
+        // ── Locked (tracking.ts handleLocked) ──────────────────────────────────
+        private void HandleLocked(List<Blob> icons, Func<Blob, float> white, double now)
+        {
+            if (_last is not { } last) { State = TrackingState.Scanning; return; }
+
+            // past 5 s of hold the extrapolation is noise: rescan, keeping anything beside where we were out of it
+            if (_holdStartMs > 0 && now - _holdStartMs >= ForcedReacquireHoldMs)
+            {
+                _lostAt = last;
+                _lostAtMs = now;
+                foreach (var b in icons)
+                    if (Dist(b.Cx, b.Cy, last.x, last.y) <= _diam * 2 && !_bystanders.Any(o => Dist(o.X, o.Y, b.Cx, b.Cy) < 1))
+                        _bystanders.Add(new Bystander { X = b.Cx, Y = b.Cy, LastRunMs = _lastClsRunMs });
+                State = TrackingState.Scanning;
+                _holdStartMs = 0;
+                _stacked = false;
+                _scanStartMs = now;
+                Console.WriteLine("[Tracker] Lost for 5 s, scanning again");
+                return;
+            }
+
+            if (CameraSwitch(icons, last, now)) return;
+
+            if (_stacked && FindStack(last) == null && ResolveStackExit(icons, last) is { } partner) icons.Remove(partner);
+
+            if (icons.Count == 0)
+            {
+                if (!StackStep(last, now)) Extrapolate(now);
+                return;
+            }
+
+            var pred = (x: last.x + _velX, y: last.y + _velY);
+            double holdSec = _holdStartMs > 0 ? (now - _holdStartMs) / 1000 : 0;
+            float maxJump = Math.Max(20, (float)Math.Round(_diam * 2.0)) + (holdSec > 0 ? (float)Math.Round(_diam * holdSec) : 0);
+
+            // Phase 1: best icon within jump range; inside the near field continuity alone is enough
+            Blob? phase1 = null; float best = float.NegativeInfinity;
+            float maxSq = maxJump * maxJump, nearSq = NearField * NearField;
+            foreach (var b in icons)
+            {
+                float dl = Dist(b.Cx, b.Cy, last.x, last.y), dp = Dist(b.Cx, b.Cy, pred.x, pred.y);
+                if (dl * dl > maxSq) continue;
+                float pos = 1 - dp * dp / maxSq, cls = ClsScore(b, _clsSmoothed);
+                bool near = Math.Min(dp * dp, dl * dl) < nearSq;
+                // Beyond the near field the classifier has to vouch for it. Deviation from tracking.ts: without a
+                // classifier (champion unknown to the model) a movement path has to, or the hold's growing radius
+                // hands the lock to the nearest teammate, the very failure #39 describes.
+                if (!near && (_hasClassifier ? cls < ClsFollowThreshold : white(b) <= 0)) continue;
+                float score = _hasClassifier ? (pos * 0.35f + cls * 0.30f + white(b) * 0.20f) / 0.85f
+                                             : (pos * 0.45f + white(b) * 0.25f) / 0.70f;
+                if (score > best) { best = score; phase1 = b; }
+            }
+
+            if (phase1 == null && StackStep(last, now)) return;
+
+            // Phase 2: the classifier re-acquires us anywhere, the surer the further that is
+            if (phase1 == null && _hasClassifier)
+            {
+                if (_holdStartMs == 0) _holdStartMs = now;
+                holdSec = (now - _holdStartMs) / 1000;
+                double stationary = _lastMovementMs > 0 ? (now - _lastMovementMs) / 1000 : 0;
+                float ordinary = stationary > 3 ? 0.85f : holdSec > 1.0 ? 0.35f : 0.5f;
+                Blob? pick = null; float pickScore = 0;
+                foreach (var b in icons)
+                {
+                    float cls = ClsScore(b, _clsSmoothed);
+                    if (cls < ReacquireThreshold(b, ordinary, holdSec) || cls <= pickScore) continue;
+                    pick = b; pickScore = cls;
+                }
+                if (pick != null) { Acquire(pick, now, $"classifier {pickScore:F2}"); return; }
+            }
+
+            if (phase1 == null)
+            {
+                if (_lockedTicks == 0) _holdStartMs = now;
+                Extrapolate(now);
+                return;
+            }
+
+            Follow(phase1, last, now);
+        }
+
+        // tracking-helpers.ts reacquireThresholdAt + FAR_REACQUIRE_MIN_RAW: further than we could have travelled
+        // (and outside a base) needs the model all but certain, and its raw output to say something too
+        private float ReacquireThreshold(Blob b, float ordinary, double holdSec)
+        {
+            if (_lastSeenGame is not { } seen) return ordinary;
+            var at = ToGame(b.Cx, b.Cy);
+            if (Dist(at.x, at.y, seen.x, seen.y) <= 2500 + 700 * Math.Max(0, holdSec) || InBase(at)) return ordinary;
+            return ClsScore(b, _clsRaw) < FarReacquireMinRaw ? float.PositiveInfinity : Math.Max(ordinary, FarReacquireThreshold);
+        }
+
+        // Phase-2 / camera success (acquireViaClassifier): snap there, forget the velocity
+        private void Acquire(Blob b, double now, string why)
+        {
+            _lastLockChangeMs = now;
+            _bystanders.Clear();
+            _velX = _velY = 0;
+            _lockedTicks++;
+            _stacked = false;
+            Report(b.Cx, b.Cy, seen: true);
+            Console.WriteLine($"[Tracker] Re-acquired via {why} at pixel=({b.Cx:F0},{b.Cy:F0})");
+        }
+
+        // Phase-1 success (finalizeLockedFrame): velocity EMA kept frame-rate independent
+        private void Follow(Blob b, (float x, float y) last, double now)
+        {
+            if (b.Width <= _diam * 1.2f && b.Height <= _diam * 1.2f)
+            {
+                _lastClean = (b.Cx, b.Cy);
+                _lastCleanMs = now;
+                _fullIconPixels = b.Pixels;
+            }
+            float old = (float)Math.Pow(0.5, TunedFps * _dtSec);
+            _velX = _velX * old + (b.Cx - last.x) * (1 - old);
+            _velY = _velY * old + (b.Cy - last.y) * (1 - old);
+            if (Dist(b.Cx, b.Cy, last.x, last.y) > 3) _lastMovementMs = now;
+            _lockedTicks = 0;
+            _holdStartMs = 0;
+            _stacked = false;
+            Report(b.Cx, b.Cy, seen: true);
+        }
+
+        private void Extrapolate(double now)
+        {
+            _lockedTicks++;
+            if (_holdStartMs == 0) _holdStartMs = now;
+            // a jump can latch a huge velocity: champions move ~2 px a tick at most
+            float mag = MathF.Sqrt(_velX * _velX + _velY * _velY);
+            if (mag > 10) { _velX *= 10 / mag; _velY *= 10 / mag; }
+            if (Math.Abs(_velX) + Math.Abs(_velY) > 0.1f && _last is { } l)
+            {
+                Report(Math.Clamp(l.x + _velX, 0, _size - 1), Math.Clamp(l.y + _velY, 0, _size - 1), seen: false);
+                float decay = (float)Math.Pow(0.7, TunedFps * _dtSec);
+                _velX *= decay; _velY *= decay;
+            }
+        }
+
+        // The camera keeps showing another icon and hardly ever ours: we are on a teammate (tracking.ts cameraSwitch)
+        private bool CameraSwitch(List<Blob> icons, (float x, float y) last, double now)
+        {
+            if (now - _lastLockChangeMs < CameraDwell.SwitchCooldownMs || _holdStartMs > 0 || _stacked) return false;
+            if (InBase(ToGame(last.x, last.y))) return false;
+            // the model recognising the icon we follow outranks where the camera has been
+            if (NearestBlob(icons, last.x, last.y, NearField) is { } ours && ClsScore(ours, _clsRaw) >= FarReacquireMinRaw) return false;
+            var readings = _dwell.Readings();
+            var followed = CameraDwell.Near(readings, last.x, last.y, NearField);
+            if (CameraDwell.SwitchTarget(readings, followed) is not { } target || Dist(target.X, target.Y, last.x, last.y) <= NearField) return false;
+            if (NearestBlob(icons, target.X, target.Y, NearField) is not { } pick) return false;
+            Console.WriteLine($"[Tracker] The camera hardly shows the icon we follow ({followed!.Dwell:P0}), moving to the one it keeps on screen ({target.Dwell:P0})");
+            Acquire(pick, now, "camera");
+            return true;
+        }
+
+        private static Blob? NearestBlob(IEnumerable<Blob> blobs, float x, float y, float radius)
+        {
+            Blob? best = null; float bestD = radius;
+            foreach (var b in blobs)
+            {
+                float d = Dist(b.Cx, b.Cy, x, y);
+                if (d <= bestD) { best = b; bestD = d; }
+            }
+            return best;
+        }
+
+        // ── Our icon merged with a teammate's (tracking-helpers.ts isPossibleStack / findStack / positionInStack,
+        //    tracking.ts stackStep / resolveStackExit) ──
+        private bool IsPossibleStack(Blob b)
+        {
+            if (!b.Teal || b.Pixels < 15 || b.FillRatio > 0.60f || b.FillRatio < 0.08f) return false;
+            float single = _diam * 1.6f, hi = _diam * 3.2f, lo = _diam * 0.6f;
+            if (b.Width <= single && b.Height <= single) return false;
+            return b.Width >= lo && b.Height >= lo && b.Width <= hi && b.Height <= hi;
+        }
+
+        private Blob? FindStack((float x, float y) at)
+        {
+            float pad = _diam * 0.5f;
+            Blob? best = null; float bestD = float.PositiveInfinity;
+            foreach (var b in _stackBlobs)
+            {
+                if (at.x < b.MinX - pad || at.x > b.MaxX + pad || at.y < b.MinY - pad || at.y > b.MaxY + pad) continue;
+                float d = Dist(b.Cx, b.Cy, at.x, at.y);
+                if (d > _diam * 1.5f || d >= bestD) continue;
+                best = b; bestD = d;
+            }
+            return best;
+        }
+
+        // Nearest point to `toward` where an icon centre fits inside the merged blob: keeps us on our side of the pair
+        private (float x, float y) PositionInStack(Blob b, (float x, float y) toward)
+        {
+            float r = _diam / 2f;
+            static float Clamp(float v, float lo, float hi) => lo > hi ? (lo + hi) / 2 : Math.Min(hi, Math.Max(lo, v));
+            return (Clamp(toward.x, b.MinX + r, b.MaxX + 1 - r), Clamp(toward.y, b.MinY + r, b.MaxY + 1 - r));
+        }
+
+        // Follow the pair on our side, without a hold (a hold would disown us after 2 s, then rescan onto the teammate)
+        private bool StackStep((float x, float y) last, double now)
+        {
+            if (FindStack(last) is not { } stack) return false;
+            if (!_stacked)
+            {
+                // only on the first frame ours is missing: partway through a hold it may be a recall
+                if (_holdStartMs != 0 || _lockedTicks != 0) return false;
+                _stacked = true;
+                _stackSinceMs = now;
+                var clean = _lastClean is { } c && now - _lastCleanMs <= 10_000 ? c : last;
+                var start = PositionInStack(stack, clean);
+                _stackOffset = (start.x - stack.Cx, start.y - stack.Cy);
+                _stackPeakPixels = stack.Pixels;
+                _stackWasWide = Math.Max(stack.Width, stack.Height) > _diam * 2.1f;
+                Console.WriteLine("[Tracker] Own icon merged with a teammate's, following the pair");
+            }
+            else
+            {
+                if (Math.Max(stack.Width, stack.Height) > _diam * 2.1f) _stackWasWide = true;
+                _stackPeakPixels = Math.Max(_stackPeakPixels, stack.Pixels);
+                // three or more merged: after we leave a pair is still there, so watch for an icon's worth of pixels gone
+                float iconPx = _fullIconPixels > 0 ? _fullIconPixels : stack.Pixels / 2f;
+                if (_stackWasWide && (stack.Pixels < _stackPeakPixels - iconPx * 0.6f || now - _stackSinceMs > MaxStackedMs))
+                {
+                    _stacked = false;
+                    _stackOffset = null;
+                    return false;
+                }
+            }
+            var off = _stackOffset ?? (0, 0);
+            var p = PositionInStack(stack, (stack.Cx + off.x, stack.Cy + off.y));
+            _stackOffset = (p.x - stack.Cx, p.y - stack.Cy);
+            _stackPartner = (2 * stack.Cx - p.x, 2 * stack.Cy - p.y);
+            float old = (float)Math.Pow(0.5, TunedFps * _dtSec);
+            _velX *= old; _velY *= old;
+            _lockedTicks++;
+            _holdStartMs = 0;
+            Report(p.x, p.y, seen: true);
+            return true;
+        }
+
+        // The pair split: if ours is not where we were, the icon left on the partner's side is theirs, not ours
+        private Blob? ResolveStackExit(List<Blob> icons, (float x, float y) last)
+        {
+            var partner = _stackPartner;
+            _stacked = false;
+            _stackPartner = _stackOffset = null;
+            float half = _diam * 0.5f;
+            if (NearestBlob(icons, last.x, last.y, half) != null || partner is not { } pt) return null;
+            if (NearestBlob(icons, pt.x, pt.y, half) is not { } theirs) return null;
+            _bystanders.Add(new Bystander { X = theirs.Cx, Y = theirs.Cy, LastRunMs = _lastClsRunMs });
+            Console.WriteLine("[Tracker] Own icon gone from beside a teammate's, not taking theirs for ours");
+            return theirs;
+        }
+
+        // Followed frame to frame (a quarter icon at most); released when lost from view or vouched for 3 runs in a row
+        private List<Blob> ExcludeBystanders(List<Blob> icons)
+        {
+            _bystanderBlobs = new();
+            if (_bystanders.Count == 0) return icons;
+            float step = Math.Max(3, _diam * 0.25f);
+            var kept = new List<Bystander>();
+            foreach (var o in _bystanders)
+            {
+                var match = NearestBlob(icons.Except(_bystanderBlobs), o.X, o.Y, step);
+                if (match == null) continue;
+                if (_lastClsRunMs != o.LastRunMs)
+                {
+                    o.LastRunMs = _lastClsRunMs;
+                    o.Vouched = ClsScore(match, _clsSmoothed) >= 0.5f ? o.Vouched + 1 : 0;
+                }
+                if (o.Vouched >= BystanderVouchRuns) continue;
+                o.X = match.Cx; o.Y = match.Cy;
+                kept.Add(o);
+                _bystanderBlobs.Add(match);
+            }
+            _bystanders = kept;
+            return icons.Except(_bystanderBlobs).ToList();
+        }
+
+        // ── Classifier support (tracking.ts updateClassifierScores / getClassifierScore) ──
+        // Normalized to the best icon in view (the model ranks better than it scores) unless none clears 0.005,
+        // then smoothed per icon (EMA 0.4) so one bad crop does not flip anything.
+        private void UpdateClassifierScores(List<Blob> icons, float[] raw)
+        {
+            if (raw.Length != icons.Count) return;
+            float max = raw.Max();
+            float tol = Math.Max(5f, _diam * 0.6f);
+            var smoothed = new List<(float, float, float)>();
+            var rawList = new List<(float, float, float)>();
+            for (int i = 0; i < icons.Count; i++)
+            {
+                var b = icons[i];
+                float norm = max >= 0.005f ? raw[i] / max : 0;
+                float prior = -1, bestD = tol;
+                foreach (var (x, y, s) in _clsSmoothed)
+                {
+                    float d = Dist(b.Cx, b.Cy, x, y);
+                    if (d < bestD) { bestD = d; prior = s; }
+                }
+                smoothed.Add((b.Cx, b.Cy, prior >= 0 ? prior * 0.6f + norm * 0.4f : norm));
+                rawList.Add((b.Cx, b.Cy, raw[i]));
+            }
+            _clsSmoothed = smoothed;
+            _clsRaw = rawList;
+        }
+
+        private float ClsScore(Blob b, List<(float x, float y, float score)> scores)
+        {
+            float tol = Math.Max(5f, _diam * 0.6f), best = 0, bestD = float.PositiveInfinity;
+            foreach (var (x, y, s) in scores)
+            {
+                float d = Dist(b.Cx, b.Cy, x, y);
+                if (d < tol && d < bestD) { bestD = d; best = s; }
+            }
+            return best;
+        }
+
+        // ── White pixels: movement path vs camera rectangle (tracking.ts buildWhiteMasks / countWhiteNearBlob) ──
+        internal static (byte[] white, byte[] viewport) BuildWhiteMasks(byte[] px, int w, int h)
+        {
+            const int Run = 12; // white pixels in a row = an edge of the camera rectangle
+            var white = new byte[w * h];
+            var viewport = new byte[w * h];
+            for (int i = 0; i < w * h; i++)
+                if (px[i * 4] > 200 && px[i * 4 + 1] > 200 && px[i * 4 + 2] > 200) white[i] = 1;
+            for (int y = 0; y < h; y++)
+                for (int x = 0, rs = -1; x <= w; x++)
+                {
+                    bool on = x < w && white[y * w + x] == 1;
+                    if (on && rs < 0) rs = x;
+                    else if (!on && rs >= 0) { if (x - rs >= Run) for (int k = rs; k < x; k++) viewport[y * w + k] = 1; rs = -1; }
+                }
+            for (int x = 0; x < w; x++)
+                for (int y = 0, rs = -1; y <= h; y++)
+                {
+                    bool on = y < h && white[y * w + x] == 1;
+                    if (on && rs < 0) rs = y;
+                    else if (!on && rs >= 0) { if (y - rs >= Run) for (int k = rs; k < y; k++) viewport[k * w + x] = 1; rs = -1; }
+                }
+            return (white, viewport);
+        }
+
+        // White pixels round the icon (outside its own box) that are not the camera rectangle: our movement path
+        private float WhitePixelScore(Blob b, byte[] white, byte[] viewport, int w, int h)
+        {
+            int pad = Math.Max(4, (int)Math.Round(_diam * 0.3));
+            int x0 = Math.Max(0, b.MinX - pad), y0 = Math.Max(0, b.MinY - pad);
+            int x1 = Math.Min(w - 1, b.MaxX + pad), y1 = Math.Min(h - 1, b.MaxY + pad);
+            int count = 0;
+            for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
+            {
+                if (x >= b.MinX && x <= b.MaxX && y >= b.MinY && y <= b.MaxY) continue;
+                int i = y * w + x;
+                if (white[i] == 1 && viewport[i] == 0) count++;
+            }
+            return Math.Min(1f, count / 8f);
+        }
+
+        // The camera rectangle (tracking-helpers.ts describeViewportCenter): the two strongest rows and columns of
+        // marked pixels, far enough apart, about as long as the box, a plausible share of the map. Null when unreadable.
+        public static (int x0, int y0, int x1, int y1)? DescribeViewport(byte[] viewport, int w, int h, int minRunPx = 12)
+        {
+            var rows = new int[h]; var cols = new int[w];
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                if (viewport[y * w + x] == 1) { rows[y]++; cols[x]++; }
+            if (OpposingEdges(rows, minRunPx, h * 0.04) is not { } re || OpposingEdges(cols, minRunPx, w * 0.04) is not { } ce) return null;
+            int spanX = ce.far - ce.near, spanY = re.far - re.near;
+            if (spanX > w * 0.70 || spanY > h * 0.70) return null;
+            static bool Agree(int edge, int span) => span > 0 && edge / (double)span is >= 0.5 and <= 2.0;
+            if (!Agree(re.strength, spanX) || !Agree(ce.strength, spanY)) return null;
+            return (ce.near, re.near, ce.far, re.far);
+        }
+
+        private static (int near, int far, int strength)? OpposingEdges(int[] counts, int minRun, double minSep)
+        {
+            int primary = -1;
+            for (int i = 0; i < counts.Length; i++) if (primary < 0 || counts[i] > counts[primary]) primary = i;
+            if (primary < 0 || counts[primary] < minRun) return null;
+            int secondary = -1;
+            for (int i = 0; i < counts.Length; i++)
+            {
+                if (Math.Abs(i - primary) < minSep || counts[i] < minRun) continue;
+                if (secondary < 0 || counts[i] > counts[secondary]) secondary = i;
+            }
+            if (secondary < 0 || counts[secondary] * 2 < counts[primary]) return null;
+            return (Math.Min(primary, secondary), Math.Max(primary, secondary), counts[secondary]);
+        }
+
+        // ── Which own-team icon the player keeps on screen (tracking-helpers.ts CameraDwell) ──
+        // Players keep their own champion in view most of the time, any one teammate only now and then. Each icon is
+        // followed frame to frame; its dwell is the share of readable-camera time it spent inside the rectangle, over 30 s.
+        private sealed class CameraDwell
+        {
+            public const double WindowMs = 30_000, MinReadableMs = 10_000, High = 0.6, Low = 0.2, SwitchCooldownMs = 15_000;
+            private const double TrackTtlMs = 5_000, MinReadableShare = 0.5;
+
+            public sealed record Reading(float X, float Y, double Dwell, double ReadableMs, double SeenMs);
+            private sealed class Track { public float X, Y; public double LastMs; public List<(double t, double dt, bool readable, bool inView)> Samples = new(); }
+            private List<Track> _tracks = new();
+
+            public void Reset() => _tracks = new();
+
+            public void Update(List<(float x, float y)> icons, (int x0, int y0, int x1, int y1)? box, double now, double dtMs, int diam)
+            {
+                var matched = new HashSet<Track>();
+                foreach (var (x, y) in icons)
+                {
+                    Track? best = null; double bestD = double.PositiveInfinity;
+                    foreach (var t in _tracks)
+                    {
+                        if (matched.Contains(t)) continue;
+                        // an icon walks about a third of its width a second
+                        double reach = Math.Max(4, diam * (1 + 0.3 * (now - t.LastMs) / 1000));
+                        double d = Dist(t.X, t.Y, x, y);
+                        if (d <= reach && d < bestD) { best = t; bestD = d; }
+                    }
+                    if (best == null) { best = new Track(); _tracks.Add(best); }
+                    matched.Add(best);
+                    best.X = x; best.Y = y; best.LastMs = now;
+                    double m = diam * 0.25;
+                    bool inView = box is { } b && x >= b.x0 - m && x <= b.x1 + m && y >= b.y0 - m && y <= b.y1 + m;
+                    best.Samples.Add((now, Math.Min(dtMs, 500), box != null, inView));
+                }
+                _tracks.RemoveAll(t => now - t.LastMs > TrackTtlMs);
+                foreach (var t in _tracks) t.Samples.RemoveAll(s => s.t <= now - WindowMs);
+            }
+
+            public List<Reading> Readings() => _tracks.Select(t =>
+            {
+                double seen = t.Samples.Sum(s => s.dt), readable = t.Samples.Where(s => s.readable).Sum(s => s.dt);
+                double inView = t.Samples.Where(s => s.inView).Sum(s => s.dt);
+                return new Reading(t.X, t.Y, readable > 0 ? inView / readable : 0, readable, seen);
+            }).ToList();
+
+            private static bool Counts(Reading r) => r.ReadableMs >= MinReadableMs && r.ReadableMs >= MinReadableShare * r.SeenMs;
+
+            // On screen most of a full window while every other icon was not; two who stay together block each other
+            public static Reading? Favourite(List<Reading> readings)
+            {
+                var ready = readings.Where(Counts).ToList();
+                var high = ready.Where(r => r.Dwell >= High).ToList();
+                if (high.Count != 1) return null;
+                return ready.Any(r => r != high[0] && r.Dwell > Low) ? null : high[0];
+            }
+
+            // The icon we follow is hardly ever on screen, and exactly one other one mostly is
+            public static Reading? SwitchTarget(List<Reading> readings, Reading? followed)
+            {
+                if (followed == null || !Counts(followed) || followed.Dwell > Low) return null;
+                var high = readings.Where(r => r != followed && Counts(r) && r.Dwell >= High).ToList();
+                return high.Count == 1 ? high[0] : null;
+            }
+
+            public static Reading? Near(List<Reading> readings, float x, float y, float radius)
+            {
+                Reading? best = null; float bestD = radius;
+                foreach (var r in readings)
+                {
+                    float d = Dist(r.X, r.Y, x, y);
+                    if (d <= bestD) { best = r; bestD = d; }
+                }
+                return best;
+            }
+        }
+
+        private static List<Blob> FindIcons(byte[] mask, int w, int h, int iconDiam, List<Blob> blobs)
+        {
+            float minSz = iconDiam * 0.6f, maxSz = iconDiam * 1.6f;
+            var icons = new List<Blob>();
+            foreach (var b in blobs)
+            {
+                if (!IsIconSized(b, minSz, maxSz)) continue;
+                var icon = b;
+                // Too filled for a bare ring: an icon all the same when a round ring runs round teal art (Gwen)
+                if (b.FillRatio > 0.40f)
+                {
+                    if (FilledIconRing(b, mask, w, h) is not { } c) continue;
+                    icon = b with { Cx = c.cx, Cy = c.cy };
+                }
+                // The ring has to be there and the centre not teal right through (rejects turrets, minion clumps)
+                var cx = (b.MinX + b.MaxX) / 2.0; var cy = (b.MinY + b.MaxY) / 2.0;
+                var ann = Annulus(mask, w, h, cx, cy, (b.Width + b.Height) / 4.0, b.Teal ? (byte)1 : (byte)2);
+                if (ann.RingTeal < RingMin || ann.Score < AnnulusMin) continue;
+                icons.Add(icon);
+            }
+            return icons;
+        }
+
+        // tracking.ts isIconSized: icon-sized, roughly square, enough pixels, not too sparse
+        private static bool IsIconSized(Blob b, float minSz, float maxSz)
+        {
+            if (b.Width < minSz || b.Width > maxSz || b.Height < minSz || b.Height > maxSz) return false;
+            float asp = b.Width / (float)b.Height;
+            return asp >= 0.6f && asp <= 1.7f && b.Pixels >= 15 && b.FillRatio >= 0.08f;
+        }
+
+        // ── Annulus (cv-ring-annulus-detection.md, task 1.1) ──────────────────
+        // Share of `value` pixels in the ring band (0.70r-1.05r) and in the centre (< 0.55r) round (cx, cy)
+        public static AnnulusFeatures Annulus(byte[] mask, int w, int h, double cx, double cy, double r, byte value = 1)
+        {
+            double cR2 = 0.55 * r * 0.55 * r, in2 = 0.70 * r * 0.70 * r, outer = 1.05 * r, out2 = outer * outer;
+            int x0 = Math.Max(0, (int)Math.Floor(cx - outer)), x1 = Math.Min(w - 1, (int)Math.Ceiling(cx + outer));
+            int y0 = Math.Max(0, (int)Math.Floor(cy - outer)), y1 = Math.Min(h - 1, (int)Math.Ceiling(cy + outer));
+            int cT = 0, cN = 0, rT = 0, rN = 0;
+            for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
+            {
+                double d2 = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+                int on = mask[y * w + x] == value ? 1 : 0;
+                if (d2 <= cR2) { cN++; cT += on; }
+                else if (d2 >= in2 && d2 <= out2) { rN++; rT += on; }
+            }
+            return new AnnulusFeatures(rN > 0 ? rT / (double)rN : 0, cN > 0 ? cT / (double)cN : 0);
+        }
+
+        // ── Colour mask, dilation, blobs (tracking.ts classifyPixel / dilate / findBlobs) ──
+        // 0 = nothing, 1 = teal (ally border), 2 = red (enemy border)
+        internal static byte[] CreateMask(byte[] px, int w, int h)
+        {
+            var mask = new byte[w * h];
+            for (int i = 0; i < w * h; i++)
+            {
+                int pi = i * 4;
+                byte r = px[pi], g = px[pi + 1], b = px[pi + 2];
+                if (r < 100 && g > 120 && b > 120 && g + b > 280) mask[i] = 1;
+                else if (r > 140 && g < 100 && b < 100) mask[i] = 2;
+            }
+            return mask;
+        }
+
+        // Closes 1-pixel gaps in icon borders
+        internal static byte[] Dilate(byte[] mask, int w, int h)
+        {
+            var r = (byte[])mask.Clone();
+            for (int y = 1; y < h - 1; y++)
+            for (int x = 1; x < w - 1; x++)
+            {
+                int i = y * w + x;
+                if (r[i] != 0) continue;
+                byte up = mask[i - w], dn = mask[i + w], lt = mask[i - 1], rt = mask[i + 1];
+                r[i] = up != 0 ? up : dn != 0 ? dn : lt != 0 ? lt : rt;
+            }
+            return r;
+        }
+
+        internal static List<Blob> FindBlobs(byte[] mask, int w, int h)
+        {
+            var visited = new bool[w * h];
+            var blobs = new List<Blob>();
+            var stack = new Stack<int>();
+            for (int start = 0; start < w * h; start++)
+            {
+                if (visited[start] || mask[start] == 0) continue;
+                byte target = mask[start];
+                long sumX = 0, sumY = 0; int count = 0;
+                int minX = w, maxX = 0, minY = h, maxY = 0;
+                stack.Push(start);
+                visited[start] = true;
+                while (stack.Count > 0)
+                {
+                    int i = stack.Pop(), x = i % w, y = i / w;
+                    sumX += x; sumY += y; count++;
+                    if (x < minX) minX = x; if (x > maxX) maxX = x;
+                    if (y < minY) minY = y; if (y > maxY) maxY = y;
+                    if (x > 0 && !visited[i - 1] && mask[i - 1] == target) { visited[i - 1] = true; stack.Push(i - 1); }
+                    if (x < w - 1 && !visited[i + 1] && mask[i + 1] == target) { visited[i + 1] = true; stack.Push(i + 1); }
+                    if (y > 0 && !visited[i - w] && mask[i - w] == target) { visited[i - w] = true; stack.Push(i - w); }
+                    if (y < h - 1 && !visited[i + w] && mask[i + w] == target) { visited[i + w] = true; stack.Push(i + w); }
+                }
+                if (count < 10) continue;
+                int area = (maxX - minX + 1) * (maxY - minY + 1);
+                blobs.Add(new Blob(target == 1, count, MathF.Round(sumX / (float)count), MathF.Round(sumY / (float)count),
+                    minX, maxX, minY, maxY, count / (float)area));
+            }
+            return blobs;
+        }
+
+        // ── Icons whose art is teal (tracking-helpers.ts filledIconRing) ─────────
+        private const double FilledRingMinRoundness = 0.75, FilledRingMaxCentreTeal = 0.6, FilledRingCentre = 0.6;
+        private const int RingSamples = 48, FilledRingMaxShift = 4, FilledRingFitRounds = 3;
+        private const double FilledRingFitKeep = 0.7;
+
+        // Along each of RingSamples rays from (cx, cy), the outermost `value` pixel out to maxR (r = -1: none)
+        private static List<(double x, double y, double r)> OutermostAlongRays(byte[] mask, int w, int h, double cx, double cy, double maxR, byte value)
+        {
+            var outp = new List<(double, double, double)>(RingSamples);
+            for (int k = 0; k < RingSamples; k++)
+            {
+                double t = 2 * Math.PI * k / RingSamples;
+                (double x, double y, double r) last = (cx, cy, -1);
+                for (double r = 0; r <= maxR; r += 0.5)
+                {
+                    int x = (int)Math.Round(cx + r * Math.Cos(t), MidpointRounding.AwayFromZero);
+                    int y = (int)Math.Round(cy + r * Math.Sin(t), MidpointRounding.AwayFromZero);
+                    if (x >= 0 && y >= 0 && x < w && y < h && mask[y * w + x] == value) last = (x, y, r);
+                }
+                outp.Add(last);
+            }
+            return outp;
+        }
+
+        private static (double roundness, double radius) OutlineFit(byte[] mask, int w, int h, double cx, double cy, double maxR, byte value)
+        {
+            var radii = OutermostAlongRays(mask, w, h, cx, cy, maxR, value).Select(p => p.r).OrderBy(r => r).ToList();
+            double median = radii[radii.Count >> 1];
+            return (radii.Count(r => Math.Abs(r - median) <= 1.5) / (double)RingSamples, median);
+        }
+
+        // Least-squares circle through the points (Kasa's fit): its centre, or null
+        private static (double cx, double cy)? FitCircleCentre(IReadOnlyList<(double x, double y, double r)> pts)
+        {
+            if (pts.Count < 3) return null;
+            double sxx = 0, sxy = 0, syy = 0, sx = 0, sy = 0, sz = 0, sxz = 0, syz = 0;
+            foreach (var (x, y, _) in pts)
+            {
+                double z = x * x + y * y;
+                sxx += x * x; sxy += x * y; syy += y * y; sx += x; sy += y; sz += z; sxz += x * z; syz += y * z;
+            }
+            static double Det3(double[] m) =>
+                m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]);
+            var a = new[] { sxx, sxy, sx, sxy, syy, sy, sx, sy, pts.Count };
+            double det = Det3(a);
+            if (Math.Abs(det) < 1e-9) return null;
+            double r0 = -sxz, r1 = -syz, r2 = -sz;
+            double d = Det3(new[] { r0, a[1], a[2], r1, a[4], a[5], r2, a[7], a[8] }) / det;
+            double e = Det3(new[] { a[0], r0, a[2], a[3], r1, a[5], a[6], r2, a[8] }) / det;
+            return (-d / 2, -e / 2);
+        }
+
+        private static double DiscShare(byte[] mask, int w, int h, double cx, double cy, double r, byte value)
+        {
+            int n = 0, hits = 0;
+            for (int y = (int)Math.Ceiling(cy - r); y <= cy + r; y++)
+            for (int x = (int)Math.Ceiling(cx - r); x <= cx + r; x++)
+            {
+                if (x < 0 || y < 0 || x >= w || y >= h || Math.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)) > r) continue;
+                n++;
+                if (mask[y * w + x] == value) hits++;
+            }
+            return n > 0 ? hits / (double)n : 0;
+        }
+
+        // A filled icon-sized blob that is an icon all the same: teal ends at one radius nearly all the way round
+        // (fitted circle, outliers trimmed), and the centre is not all teal. Returns the ring's centre.
+        private static (float cx, float cy)? FilledIconRing(Blob b, byte[] mask, int w, int h)
+        {
+            double cx = (b.MinX + b.MaxX) / 2.0, cy = (b.MinY + b.MaxY) / 2.0, radius = (b.Width + b.Height) / 4.0;
+            byte value = b.Teal ? (byte)1 : (byte)2;
+            var pts = OutermostAlongRays(mask, w, h, cx, cy, radius + FilledRingMaxShift, value).Where(p => p.r >= 0).ToList();
+            var fitted = FitCircleCentre(pts);
+            for (int round = 0; round < FilledRingFitRounds && fitted is { } c; round++)
+            {
+                var dist = pts.Select(p => Math.Sqrt((p.x - c.cx) * (p.x - c.cx) + (p.y - c.cy) * (p.y - c.cy))).ToList();
+                double meanR = dist.Average();
+                var kept = pts.Select((p, k) => (p, d: dist[k])).OrderBy(o => Math.Abs(o.d - meanR))
+                    .Take((int)Math.Ceiling(pts.Count * FilledRingFitKeep)).Select(o => o.p).ToList();
+                fitted = FitCircleCentre(kept);
+            }
+            if (fitted is not { } f || Math.Sqrt((f.cx - cx) * (f.cx - cx) + (f.cy - cy) * (f.cy - cy)) > FilledRingMaxShift) return null;
+            var (roundness, ringR) = OutlineFit(mask, w, h, f.cx, f.cy, radius + FilledRingMaxShift, value);
+            if (ringR < 0 || roundness < FilledRingMinRoundness) return null;
+            if (DiscShare(mask, w, h, f.cx, f.cy, ringR * FilledRingCentre, value) > FilledRingMaxCentreTeal) return null;
+            return ((float)Math.Round(f.cx), (float)Math.Round(f.cy));
+        }
+    }
+}
