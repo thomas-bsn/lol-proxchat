@@ -194,7 +194,7 @@ namespace LoLProximityChat.App.ViewModels
 
             // Usually joined on the loading screen already: then nothing to join
             var gameId = GameRoom.TryGetGameId(state.Players, state.LocalPlayerName);
-            NotCustomGame = gameId != null && gameId != _currentGameId && !isCustomGame;
+            NotCustomGame = GameRoom.RefusedNotCustom(gameId, _currentGameId, isCustomGame);
             if (NotCustomGame) gameId = null; // customs only: never a room from the live API alone (Riot policy)
             if (gameId != null && gameId != _currentGameId)
                 await JoinRoomAsync(gameId, state.LocalPlayerName);

@@ -20,13 +20,16 @@ public interface IVoicePeer
 public sealed class VoiceRoom(
     Func<string, IVoicePeer> createPeer,
     Func<string, string, string, Task<bool>> sendSignal, // to, kind, payload: SignalRClient.SendSignalAsync
-    Func<TimeSpan, Task>? delay = null)
+    Func<TimeSpan, Task>? delay = null,
+    TimeProvider? time = null)
 {
     readonly Func<TimeSpan, Task> _delay = delay ?? (t => Task.Delay(t));
+    readonly TimeProvider _time = time ?? TimeProvider.System;
     readonly object _lock = new();
     readonly Dictionary<string, IVoicePeer> _peers = new();
     Dictionary<string, float> _volumes = new();
     HashSet<string> _listeners = new(); // who hears us, from the server's ListenersUpdated: nobody until it says
+    DateTimeOffset _listenersAt;
     string? _me;
 
     // Before SignalRClient.JoinGameAsync: the server answers it with ExistingPlayers
@@ -59,6 +62,8 @@ public sealed class VoiceRoom(
         lock (_lock) Drop(name);
     }
 
+    // Lists come ~4x/s while the room sends positions; the server only recomputes on those, so an old list means nobody
+    public static readonly TimeSpan ListenersExpiry = TimeSpan.FromSeconds(2);
     public static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(2);
     public static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(15); // ICE gathering alone can take 5 s per side
 
@@ -138,14 +143,23 @@ public sealed class VoiceRoom(
     // ListenersUpdated (#63): the server decides who receives our voice, so a modified client out of range gets nothing
     public void SetListeners(List<string> names)
     {
-        lock (_lock) _listeners = names.ToHashSet();
+        lock (_lock)
+        {
+            if (_me == null) return; // a late event from the room we left
+            _listeners = names.ToHashSet();
+            _listenersAt = _time.GetUtcNow();
+        }
     }
 
     // Capture thread: one Opus frame of our voice, to the peers that hear us only
     public void SendOpus(byte[] packet)
     {
         IVoicePeer[] to;
-        lock (_lock) to = _peers.Where(p => _listeners.Contains(p.Key)).Select(p => p.Value).ToArray();
+        lock (_lock)
+        {
+            if (_time.GetUtcNow() - _listenersAt > ListenersExpiry) return;
+            to = _peers.Where(p => _listeners.Contains(p.Key)).Select(p => p.Value).ToArray();
+        }
         foreach (var peer in to) peer.SendOpus(packet);
     }
 

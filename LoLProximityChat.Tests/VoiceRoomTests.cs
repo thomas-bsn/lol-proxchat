@@ -30,14 +30,16 @@ public class VoiceRoomTests
         public readonly List<(TimeSpan time, TaskCompletionSource done)> Waits = [];
         public bool Accept = true; // what the server answers to SendSignal
         public readonly VoiceRoom Room;
+        public readonly ManualTime Time = new();
 
-        public Harness(string me)
+        public Harness(string me, bool join = true)
         {
             Room = new VoiceRoom(
                 name => { var p = new FakePeer(name); Peers.Add(p); return p; },
                 (to, kind, payload) => { Sent.Add((to, kind, payload)); return Task.FromResult(Accept); },
-                time => { var tcs = new TaskCompletionSource(); Waits.Add((time, tcs)); return tcs.Task; });
-            Room.Join(me);
+                time => { var tcs = new TaskCompletionSource(); Waits.Add((time, tcs)); return tcs.Task; },
+                Time);
+            if (join) Room.Join(me);
         }
 
         public FakePeer Live(string name) => Peers.Last(p => p.Name == name && !p.Closed);
@@ -173,6 +175,37 @@ public class VoiceRoomTests
 
         bob.Room.SetListeners(["Zed"]);
         bob.Room.Join("Bob"); // a new room forgets the old list
+        await bob.Room.PlayerPresentAsync("Zed");
+        bob.Room.SendOpus([1]);
+        Assert.Equal(0, bob.Live("Zed").Sent);
+    }
+
+    [Fact]
+    public async Task A_listener_list_that_stops_coming_expires_and_our_voice_goes_to_nobody()
+    {
+        var bob = new Harness("Bob");
+        await bob.Room.PlayerPresentAsync("Zed");
+        bob.Room.SetListeners(["Zed"]);
+
+        bob.Time.Advance(TimeSpan.FromSeconds(1.9));
+        bob.Room.SendOpus([1]);
+        Assert.Equal(1, bob.Live("Zed").Sent);
+
+        bob.Time.Advance(TimeSpan.FromSeconds(0.2)); // 2.1 s without a new list
+        bob.Room.SendOpus([1]);
+        Assert.Equal(1, bob.Live("Zed").Sent);
+
+        bob.Room.SetListeners(["Zed"]);
+        bob.Room.SendOpus([1]);
+        Assert.Equal(2, bob.Live("Zed").Sent);
+    }
+
+    [Fact]
+    public async Task A_listener_list_arriving_before_we_join_is_ignored()
+    {
+        var bob = new Harness("Bob", join: false);
+        bob.Room.SetListeners(["Zed"]); // a late event from the previous room
+        bob.Room.Join("Bob");
         await bob.Room.PlayerPresentAsync("Zed");
         bob.Room.SendOpus([1]);
         Assert.Equal(0, bob.Live("Zed").Sent);

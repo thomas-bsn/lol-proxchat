@@ -195,7 +195,7 @@
                 everyone     = room.Players.ToDictionary(p => p.Key, p => p.Value.ConnectionId);
             }
 
-            var result = new Dictionary<string, (string, Dictionary<string, float>)>();
+            var result = new Dictionary<string, (string connectionId, Dictionary<string, float> volumes)>();
             var computed = new List<(string listener, string speaker, float distance, float volume, bool deadMuted)>();
 
             foreach (var listener in positioned)
@@ -217,7 +217,7 @@
             }
 
             foreach (var (speaker, connectionId) in everyone)
-                listeners[speaker] = (connectionId, result.Where(l => l.Value.Item2.GetValueOrDefault(speaker) > 0).Select(l => l.Key).ToList());
+                listeners[speaker] = (connectionId, result.Where(l => l.Value.volumes.GetValueOrDefault(speaker) > 0).Select(l => l.Key).ToList());
 
             LogVolumes(gameId, computed);
             return result;

@@ -21,5 +21,10 @@ namespace LoLProximityChat.Core.Services
                 System.Text.Encoding.UTF8.GetBytes(string.Join("_", names)));
             return Convert.ToHexString(bytes)[..8];
         }
+
+        // #64: the Live API alone never puts us in a new room outside a custom game (Riot policy); isCustomGame comes
+        // from the League client's gameflow (unreachable = false)
+        public static bool RefusedNotCustom(string? gameId, string currentGameId, bool isCustomGame)
+            => gameId != null && gameId != currentGameId && !isCustomGame;
     }
 }
