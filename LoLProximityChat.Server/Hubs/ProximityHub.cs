@@ -105,8 +105,9 @@ namespace LoLProximityChat.Server.Hubs
             return true;
         }
 
-        // ICE servers with fresh TURN credentials (#44); null when the caller has not joined a room, so the relay serves players only
-        public List<TurnCredentials.IceServer>? GetIceServers() => _rooms.InRoom(Context.ConnectionId) ? _turn.IceServers() : null;
+        // ICE servers with fresh TURN credentials (#44); null unless the caller is in a room with someone else.
+        // Room codes are not secret: anyone with the app (two instances in a made-up room) can use the relay, within coturn's limits.
+        public List<TurnCredentials.IceServer>? GetIceServers() => _rooms.HasPeers(Context.ConnectionId) ? _turn.IceServers() : null;
 
         private async Task SendVolumesAsync(string gameId)
         {

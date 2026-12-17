@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace LoLProximityChat.Tests;
 
-// TURN for strict NATs (#44): coturn use-auth-secret credentials, handed only to players in a room
+// TURN for strict NATs (#44): coturn use-auth-secret credentials, handed only to players in a room of two or more
 public class TurnTests : IAsyncLifetime
 {
     private WebApplication _app = null!;
@@ -67,6 +67,7 @@ public class TurnTests : IAsyncLifetime
     {
         var alice = await Connect();
         await alice.JoinGameAsync("ROOM", "Alice#EUW");
+        await (await Connect()).JoinGameAsync("ROOM", "Bob#EUW");
 
         var servers = await alice.GetIceServersAsync();
 
@@ -82,6 +83,15 @@ public class TurnTests : IAsyncLifetime
         var stranger = await Connect();
 
         Assert.Null(await stranger.GetIceServersAsync());
+    }
+
+    [Fact]
+    public async Task A_player_alone_in_its_room_gets_no_credentials()
+    {
+        var alice = await Connect();
+        await alice.JoinGameAsync("SOLO", "Alice#EUW"); // anyone with the app can make up a room: alone, nobody to relay to
+
+        Assert.Null(await alice.GetIceServersAsync());
     }
 
     [Fact]

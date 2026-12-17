@@ -115,7 +115,11 @@
             }
         }
 
-        public bool InRoom(string connectionId) { lock (_lock) return _connections.ContainsKey(connectionId); }
+        // In a room with at least one other player: someone to talk to
+        public bool HasPeers(string connectionId)
+        {
+            lock (_lock) return _connections.TryGetValue(connectionId, out var key) && _rooms[key.gameId].Players.Count >= 2;
+        }
 
         // Signaling: the caller's Riot ID and the connection of toPlayer, only when both are in the same room
         public (string from, string toConnectionId)? FindPeer(string connectionId, string toPlayer)
