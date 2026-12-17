@@ -40,7 +40,7 @@ namespace LoLProximityChat.Server.Hubs
             await base.OnConnectedAsync();
         }
 
-        public async Task JoinGame(string gameId, string playerName, string discordUsername)
+        public async Task JoinGame(string gameId, string playerName)
         {
             if (string.IsNullOrWhiteSpace(gameId) || string.IsNullOrWhiteSpace(playerName))
                 throw new HubException("gameId et playerName sont requis");
@@ -50,16 +50,13 @@ namespace LoLProximityChat.Server.Hubs
             // a reconnecting player is still listed under its old connection: not one of the others
             var existing = _rooms.GetPlayerNames(gameId).Where(name => name != playerName).ToList();
 
-            _presence.Set(Context.ConnectionId, discordUsername ?? "");
+            _presence.Set(Context.ConnectionId, playerName); // in a room = has Rift Voice open
             await Groups.AddToGroupAsync(Context.ConnectionId, gameId);
-            _rooms.AddPlayer(Context.ConnectionId, playerName, gameId, discordUsername ?? "");
+            _rooms.AddPlayer(Context.ConnectionId, playerName, gameId);
 
-            // Notifie les autres
-            await Clients.OthersInGroup(gameId).SendAsync("PlayerJoined", playerName, discordUsername);
-
-            // Envoie au nouveau les joueurs présents, puis à tout le monde le mapping Discord à jour
+            // Notifie les autres, puis envoie au nouveau les joueurs présents
+            await Clients.OthersInGroup(gameId).SendAsync("PlayerJoined", playerName);
             await Clients.Caller.SendAsync("ExistingPlayers", existing);
-            await Clients.Group(gameId).SendAsync("DiscordMapping", _rooms.GetDiscordMapping(gameId));
 
             _logger.LogInformation("[JOIN] {Player} → room {GameId} | déjà présents : {Existing}",
                 playerName, gameId, string.Join(", ", existing));
@@ -79,11 +76,11 @@ namespace LoLProximityChat.Server.Hubs
                 await SendVolumesAsync(gameId);
         }
 
-        // The app says who it is on Discord as soon as it connects, before any game
-        public void SetDiscord(string discordUsername) => _presence.Set(Context.ConnectionId, discordUsername ?? "");
+        // The app says its Riot ID ("GameName#TAG") as soon as the League client knows it, before any game
+        public void SetRiotId(string riotId) => _presence.Set(Context.ConnectionId, riotId ?? "");
 
-        // Which of these Discord usernames (the asker's voice channel) have Rift Voice open
-        public List<string> WhoHasRiftVoice(List<string> discordUsernames) => _presence.Online(discordUsernames ?? new());
+        // Which of these Riot IDs (the asker's custom lobby) have Rift Voice open
+        public List<string> WhoHasRiftVoice(List<string> riotIds) => _presence.Online(riotIds ?? new());
 
         // champion: Data Dragon key ("Zed"), team: "ORDER" or "CHAOS"; shown on /admin only
         public Task SetChampion(string champion, int skin, string team)

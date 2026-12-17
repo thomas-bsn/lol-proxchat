@@ -55,8 +55,8 @@ namespace LoLProximityChat.Server.Admin
                 var query = q?.Trim().ToLowerInvariant() ?? "";
                 var matches = query == "" ? null : all
                     .SelectMany(r => r.Players.Select(p => (room: r, player: p)))
-                    .Where(m => new[] { m.player.Riot, m.player.Discord, m.player.Champion }.Any(v => v.ToLowerInvariant().Contains(query)))
-                    .Select(m => new { room = m.room.Code, test = m.room.Test, m.player.Riot, m.player.Discord, m.player.Champion, m.player.Team, m.player.Dead })
+                    .Where(m => new[] { m.player.Riot, m.player.Champion }.Any(v => v.ToLowerInvariant().Contains(query)))
+                    .Select(m => new { room = m.room.Code, test = m.room.Test, m.player.Riot, m.player.Champion, m.player.Team, m.player.Dead })
                     .ToList();
                 var (p, s) = Paging(page, size, matches?.Count ?? all.Count);
                 return Results.Ok(new

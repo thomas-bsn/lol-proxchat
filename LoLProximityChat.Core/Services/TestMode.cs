@@ -6,9 +6,9 @@ namespace LoLProximityChat.Core.Services
         public const string Room = "TEST";
         public const float CenterX = 7400f, CenterY = 7400f;
 
-        public static async Task RunAsync(SignalRClient signalR, string playerName, string discordUsername, CancellationToken ct)
+        public static async Task RunAsync(SignalRClient signalR, string playerName, CancellationToken ct)
         {
-            await signalR.JoinGameAsync(Room, playerName, discordUsername);
+            await signalR.JoinGameAsync(Room, playerName);
             try
             {
                 while (!ct.IsCancellationRequested)

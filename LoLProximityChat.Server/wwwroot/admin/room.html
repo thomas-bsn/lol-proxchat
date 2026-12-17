@@ -52,11 +52,10 @@ const lines = [];
 function teamTable(title, cls, players) {
   const rows = players.map((p) => `<tr><th scope="row"><div class="player">${icon(p.champion, p.team)}<div><div>${esc(p.riot)}</div>
       <div class="muted">${esc(p.champion || "No champion yet")} · ${p.positioned ? "position received" : '<span class="warn">waiting for position</span>'}</div></div></div></th>
-    <td class="${p.discord ? "" : "warn"}">${esc(p.discord || "No Discord")}</td>
     <td class="${p.dead ? "muted" : "ok"}">${p.dead ? "Dead" : "Alive"}</td><td class="muted">${ago(p.joined)}</td></tr>`).join("");
   return `<section class="card" style="padding:0" aria-label="${esc(title)}"><h2 class="${cls}" style="padding:14px 16px 0">${esc(title.toUpperCase())}</h2>
-    <div class="table"><table><thead><tr><th scope="col">Player</th><th scope="col">Discord</th><th scope="col">Status</th><th scope="col">Joined</th></tr></thead>
-    <tbody>${rows || '<tr><td colspan="4" class="empty">Nobody.</td></tr>'}</tbody></table></div></section>`;
+    <div class="table"><table><thead><tr><th scope="col">Player</th><th scope="col">Status</th><th scope="col">Joined</th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="3" class="empty">Nobody.</td></tr>'}</tbody></table></div></section>`;
 }
 
 function renderRoom(r) {

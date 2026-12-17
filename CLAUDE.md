@@ -1,6 +1,6 @@
 # Rift Voice
 
-Proximity voice chat for League of Legends custom games. Avalonia client (`LoLProximityChat.App`, Windows) finds its champion on the minimap and sends its position over SignalR to an ASP.NET Core server (`LoLProximityChat.Server`), which computes a volume for each pair of players; the client applies it in Discord (RPC).
+Proximity voice chat for League of Legends custom games. Avalonia client (`LoLProximityChat.App`, Windows) finds its champion on the minimap and sends its position over SignalR to an ASP.NET Core server (`LoLProximityChat.Server`), which computes a volume for each pair of players and relays WebRTC signaling; the voice flows peer to peer between the apps (SIPSorcery + NAudio + Opus), each applying its volumes to the streams it receives. No Discord.
 
 ## Working with the user
 - Answer in **French**, short (they say "tldr" when it's too long). They are a beginner with build concepts.
@@ -15,8 +15,8 @@ Proximity voice chat for League of Legends custom games. Avalonia client (`LoLPr
 ## Builds
 - **Release** = community build: server fixed to `https://riftvoice.thomas-forge.dev`, **no test mode, no server setting**.
 - **Debug**: server `http://localhost:5128` (editable), test mode (room `TEST`).
-- Server deployed on the user's Forgeyard (self-hosted PaaS) from the GHCR image: port 8080, variables `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, volume on `/data` (game history, admin sessions). Dashboard at `/admin`.
-- Protocol: `SignalRClient.ProtocolVersion` / `ProximityHub.MinClientVersion` (3). Bumping it turns older apps away: server and app ship together.
+- Server deployed on the user's Forgeyard (self-hosted PaaS) from the GHCR image: port 8080, variables `TURN_SECRET`, `TURN_URLS` (coturn next to it, see docker-compose), `ADMIN_USERNAME`, `ADMIN_PASSWORD`, volume on `/data` (game history, admin sessions). Dashboard at `/admin`.
+- Protocol: `SignalRClient.ProtocolVersion` / `ProximityHub.MinClientVersion` (4). Bumping it turns older apps away: server and app ship together.
 
 ## Code
 - Older source files are **CRLF + UTF-8 BOM**, newer ones LF: keep each file's own line endings and BOM when editing.

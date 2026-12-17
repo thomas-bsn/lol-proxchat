@@ -39,7 +39,7 @@ public sealed class VoiceSession : IAsyncDisposable
         {
             foreach (var name in names) _room.PlayerPresentAsync(name).LogErrors("Voice");
         };
-        signalR.OnPlayerJoined += (name, _) => _room.PlayerPresentAsync(name).LogErrors("Voice");
+        signalR.OnPlayerJoined += name => _room.PlayerPresentAsync(name).LogErrors("Voice");
         signalR.OnPlayerLeft += _room.PlayerLeft;
         signalR.OnSignalReceived += (from, kind, payload) => _room.SignalAsync(from, kind, payload).LogErrors("Voice");
         signalR.OnVolumesUpdated += _room.SetVolumes;

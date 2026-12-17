@@ -42,7 +42,7 @@ public class VoiceSessionTests : IAsyncLifetime
         _owned.Add(signalR);
         await signalR.ConnectAsync();
         voice.Join(name);
-        await signalR.JoinGameAsync("ROOM", name, "");
+        await signalR.JoinGameAsync("ROOM", name);
         await signalR.UpdatePositionAsync(x, 0);
         return (signalR, voice);
     }
@@ -90,7 +90,7 @@ public class VoiceSessionTests : IAsyncLifetime
 
         // what the app does when Bob's network comes back: the server sees him join again
         bob.Join("Bob");
-        await bobSignalR.JoinGameAsync("ROOM", "Bob", "");
+        await bobSignalR.JoinGameAsync("ROOM", "Bob");
         await bobSignalR.UpdatePositionAsync(0, 0);
 
         Assert.True(await Loudest(alice, bob, TimeSpan.FromSeconds(4)) > 0.2f, "Bob should hear Alice again");

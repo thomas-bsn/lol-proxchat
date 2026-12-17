@@ -5,8 +5,8 @@ namespace LoLProximityChat.Core.Services
     // How to reach the running client's API, and where League is installed
     public record LeagueClientInfo(int Port, string Token, string InstallDirectory);
 
-    // RiotId is "" when the lobby entry has no gameName/tagLine: resolve it from the puuid.
-    public record LobbyMember(string RiotId, string Puuid);
+    // RiotId is "" when the lobby entry has no gameName/tagLine: resolve it from the puuid. IconId: summonerIconId, if any.
+    public record LobbyMember(string RiotId, string Puuid, int? IconId);
 
     // Parsing of the League client API (LCU) answers. HTTP lives in LobbyPoller.
     public static class LcuLobby
@@ -40,7 +40,7 @@ namespace LoLProximityChat.Core.Services
                 return null;
 
             return members.EnumerateArray()
-                .Select(m => new LobbyMember(RiotIdOf(m), Str(m, "puuid")))
+                .Select(m => new LobbyMember(RiotIdOf(m), Str(m, "puuid"), Int(m, "summonerIconId")))
                 .ToList();
         }
 
@@ -51,11 +51,21 @@ namespace LoLProximityChat.Core.Services
             return RiotIdOf(doc.RootElement);
         }
 
+        // GET /lol-summoner/v1/current-summoner → its profileIconId, or null
+        public static int? ProfileIconOf(string summonerJson)
+        {
+            using var doc = JsonDocument.Parse(summonerJson);
+            return Int(doc.RootElement, "profileIconId");
+        }
+
         private static string RiotIdOf(JsonElement e)
         {
             var (name, tag) = (Str(e, "gameName"), Str(e, "tagLine"));
             return name != "" && tag != "" ? $"{name}#{tag}" : "";
         }
+
+        private static int? Int(JsonElement e, string prop)
+            => e.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var i) ? i : null;
 
         private static string Str(JsonElement e, string prop)
             => e.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";

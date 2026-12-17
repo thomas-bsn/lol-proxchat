@@ -41,7 +41,6 @@
     <Compile Include="..\LoLProximityChat.Core\Services\VoicePeers.cs" Link="Linked\VoicePeers.cs" />
     <Compile Include="..\LoLProximityChat.Core\Services\TaskLog.cs" Link="Linked\TaskLog.cs" />
     <Compile Include="..\LoLProximityChat.Core\Voice\*.cs" Link="Linked\Voice\%(Filename)%(Extension)" />
-    <Compile Include="..\LoLProximityChat.Core\Audio\DiscordRpcService.cs" Link="Linked\DiscordRpcService.cs" />
     <Compile Include="..\LoLProximityChat.FakePlayer\FakePlayerArgs.cs" Link="Linked\FakePlayerArgs.cs" />
   </ItemGroup>
 

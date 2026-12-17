@@ -33,9 +33,9 @@ public class TestModeTests
         await me.ConnectAsync();
         await fake.ConnectAsync();
         using var cts = new CancellationTokenSource();
-        var run = TestMode.RunAsync(me, "Me", "me_dc", cts.Token);
+        var run = TestMode.RunAsync(me, "Me", cts.Token);
 
-        await fake.JoinGameAsync("TEST", "Fake", "fake_dc");
+        await fake.JoinGameAsync("TEST", "Fake");
         await fake.UpdatePositionAsync(7400, 7400);
 
         Assert.Equal(1f, await heard.Task.WaitAsync(TimeSpan.FromSeconds(5)));
@@ -47,7 +47,7 @@ public class TestModeTests
     public class FailingHub : Hub
     {
         public static int Calls;
-        public Task JoinGame(string gameId, string playerName, string discordUsername) => Task.CompletedTask;
+        public Task JoinGame(string gameId, string playerName) => Task.CompletedTask;
         public Task UpdatePosition(float x, float y)
         {
             Interlocked.Increment(ref Calls);
@@ -68,7 +68,7 @@ public class TestModeTests
         await using var me = new SignalRClient(app.Urls.First());
         await me.ConnectAsync();
         using var cts = new CancellationTokenSource();
-        var run = TestMode.RunAsync(me, "Me", "me_dc", cts.Token);
+        var run = TestMode.RunAsync(me, "Me", cts.Token);
 
         var deadline = DateTime.UtcNow.AddSeconds(5);
         while (Volatile.Read(ref FailingHub.Calls) < 2 && DateTime.UtcNow < deadline)
