@@ -97,6 +97,7 @@ public sealed class WindowsAudio : IDisposable, IMMNotificationClient
             NoDucking(speaker);
             output = new WasapiOut(speaker, AudioClientShareMode.Shared, true, 40);
             output.Init(new Mix(this)); // NAudio converts 48 kHz mono to the device's format
+            output.PlaybackStopped += (sender, e) => Stopped(sender, e.Exception, "speakers", OpenSpeakers);
             output.Play();
             (_output, _speakerOpen) = (output, speaker.ID);
         }
@@ -131,14 +132,19 @@ public sealed class WindowsAudio : IDisposable, IMMNotificationClient
             var buffer = new float[Rate / 10];
             capture.DataAvailable += (_, e) =>
             {
-                captured.AddSamples(e.Buffer, 0, e.BytesRecorded);
-                int n;
-                while ((n = mono.Read(buffer, 0, buffer.Length)) > 0)
+                try
                 {
-                    Settings.ProcessMic(buffer.AsSpan(0, n));
-                    _session?.SendMic(buffer.AsSpan(0, n));
+                    captured.AddSamples(e.Buffer, 0, e.BytesRecorded);
+                    int n;
+                    while ((n = mono.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        Settings.ProcessMic(buffer.AsSpan(0, n));
+                        _session?.SendMic(buffer.AsSpan(0, n));
+                    }
                 }
+                catch (Exception ex) { Console.WriteLine($"[Audio] mic buffer: {ex.Message}"); } // NAudio would stop the capture
             };
+            capture.RecordingStopped += (sender, e) => Stopped(sender, e.Exception, "mic", OpenMic);
             capture.StartRecording();
             (_capture, _micOpen) = (capture, mic.ID);
         }
@@ -147,6 +153,18 @@ public sealed class WindowsAudio : IDisposable, IMMNotificationClient
             capture?.Dispose();
             Console.WriteLine($"[Audio] mic: {e.Message}");
         }
+    }
+
+    // A device that dies on its own (driver error, exclusive mode taken...) is opened again, or the default replaces it.
+    // Closed by us (a switch, Dispose): no exception, nothing to do.
+    void Stopped(object? device, Exception? error, string what, Action reopen)
+    {
+        if (error == null) return;
+        Console.WriteLine($"[Audio] {what} stopped: {error.Message}");
+        InBackground(() =>
+        {
+            if (device == (object?)_capture || device == (object?)_output) reopen(); // not already replaced
+        });
     }
 
     // Noise suppression and echo cancellation by Windows, as LoLProxChat leaves them to Chromium (src/services/audio.ts:766-770):
@@ -242,9 +260,17 @@ public sealed class WindowsAudio : IDisposable, IMMNotificationClient
         public int Read(float[] buffer, int offset, int count)
         {
             var mix = buffer.AsSpan(offset, count);
-            if (audio._session is { } session) session.ReadMix(mix);
-            else mix.Clear();
-            audio.Settings.ProcessSpeakers(mix);
+            try
+            {
+                if (audio._session is { } session) session.ReadMix(mix);
+                else mix.Clear();
+                audio.Settings.ProcessSpeakers(mix);
+            }
+            catch (Exception e)
+            {
+                mix.Clear(); // 10 ms of silence rather than NAudio stopping the speakers
+                Console.WriteLine($"[Audio] speakers buffer: {e.Message}");
+            }
             return count;
         }
     }
