@@ -22,7 +22,7 @@ namespace LoLProximityChat.Core.Services
 
         public SignalRClient(string serverUrl)
         {
-            _serverUrl = serverUrl;
+            _serverUrl = serverUrl.TrimEnd('/'); // "https://host/" would ask for //proximity: 404
         }
 
         public async Task ConnectAsync()
