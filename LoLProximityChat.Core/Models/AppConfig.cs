@@ -1,8 +1,7 @@
-﻿using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Serialization;
 using LoLProximityChat.Core.Services;
+using LoLProximityChat.Core.Voice;
 
 namespace LoLProximityChat.Core.Models
 {
@@ -24,22 +23,21 @@ namespace LoLProximityChat.Core.Models
         // community build: always the NAS, whatever an older config.json says
         [JsonIgnore] public string ServerUrl { get => CommunityServerUrl; set { } }
 #endif
-        // Linked Discord account's token ("" = not linked), stored encrypted for the current Windows user (DPAPI)
-        public string DiscordTokenProtected { get; set; } = "";
-        [JsonIgnore]
-        public string DiscordAccessToken
-        {
-            get
-            {
-                if (DiscordTokenProtected == "") return "";
-                try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(DiscordTokenProtected), null, DataProtectionScope.CurrentUser)); }
-                catch (Exception ex) when (ex is CryptographicException or FormatException) { return ""; } // other user or machine: link again
-            }
-            set => DiscordTokenProtected = value == "" ? ""
-                : Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(value), null, DataProtectionScope.CurrentUser));
-        }
-        public string DiscordClientId { get; set; } = "989513523359006800";
-        public bool   RestoreVolumes  { get; set; } = true; // after a game, give friends back their own Discord volume
+        // Audio (#46, #47). Device ids are WASAPI endpoint ids (MMDevice.ID), null = Windows' default device.
+        public string?   MicDeviceId     { get; set; }
+        public string?   SpeakerDeviceId { get; set; }
+        public TalkMode? VoiceMode       { get; set; } // null until the first launch screen saves it
+        public float     InputGain       { get; set; } = 1; // 0..2
+        public float     OutputVolume    { get; set; } = 1; // 0..2
+        public bool      Monitor         { get; set; }       // hear yourself
+        public bool      VoiceProcessing { get; set; } = true; // Windows' noise suppression / echo cancellation
+        public float     VoiceThreshold  { get; set; } = 0.4f; // voice activity, on the level bar's 0..1 scale
+        public int       VoiceHoldMs     { get; set; } = 300;  // voice activity, delay before the mic closes
+        public Hotkey?   PushToTalk      { get; set; } // null = Hotkeys' default (V)
+        public Hotkey?   MuteKey         { get; set; } // null = Ctrl+M
+        public Hotkey?   DeafenKey       { get; set; } // null = Ctrl+D
+        // Before #47: push-to-talk as a key name ("V"). Load turns it into PushToTalk, Save drops it.
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? PushToTalkKey { get; set; }
         public string Language        { get; set; } = AppLanguage.Default; // UI language: "en" or "fr"
 
         private static readonly string ConfigPath =
@@ -60,6 +58,8 @@ namespace LoLProximityChat.Core.Models
                         var d = Default();
                         config.MinimapManual = (config.MinimapX, config.MinimapY, config.MinimapSize) != (d.MinimapX, d.MinimapY, d.MinimapSize);
                     }
+                    config.PushToTalk ??= Hotkey.FromName(config.PushToTalkKey);
+                    config.PushToTalkKey = null;
                     return config;
                 }
             }

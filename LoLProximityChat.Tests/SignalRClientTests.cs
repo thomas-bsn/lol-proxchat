@@ -11,7 +11,7 @@ namespace LoLProximityChat.Tests;
 public class SignalRClientTests
 {
     [Fact]
-    public async Task OnPlayerJoined_receives_name_and_discord_username_from_hub()
+    public async Task OnPlayerJoined_receives_the_name_from_hub()
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -26,15 +26,15 @@ public class SignalRClientTests
 
         await using var alice = new SignalRClient(url);
         await using var bob   = new SignalRClient(url);
-        var joined = new TaskCompletionSource<(string, string)>(TaskCreationOptions.RunContinuationsAsynchronously);
-        alice.OnPlayerJoined += (name, discord) => joined.TrySetResult((name, discord));
+        var joined = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        alice.OnPlayerJoined += name => joined.TrySetResult(name);
 
         await alice.ConnectAsync();
         await bob.ConnectAsync();
-        await alice.JoinGameAsync("ROOM", "Alice", "alice_dc");
-        await bob.JoinGameAsync("ROOM", "Bob", "bob_dc");
+        await alice.JoinGameAsync("ROOM", "Alice");
+        await bob.JoinGameAsync("ROOM", "Bob");
 
-        Assert.Equal(("Bob", "bob_dc"), await joined.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal("Bob", await joined.Task.WaitAsync(TimeSpan.FromSeconds(5)));
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public class SignalRClientTests
 
         await using var current = new SignalRClient(url);
         await current.ConnectAsync();
-        await current.JoinGameAsync("ROOM", "Alice", "alice_dc"); // throws if the server dropped us
+        await current.JoinGameAsync("ROOM", "Alice"); // throws if the server dropped us
         await current.SetChampionAsync("Zed", 29, "ORDER");
         Assert.False(current.UpdateRequired);
         var alice = app.Services.GetRequiredService<RoomService>().GetRoom("ROOM")!.Players.Single();
@@ -97,9 +97,9 @@ public class SignalRClientTests
         var malloryLeft = false;
         alice.OnPlayerLeft += _ => malloryLeft = true;
 
-        await alice.JoinGameAsync("ROOM", "Alice", "alice_dc");
-        await bob.JoinGameAsync("ROOM", "Bob", "bob_dc");
-        await mallory.JoinGameAsync("OTHER", "Alice", "mallory_dc"); // même pseudo, autre room
+        await alice.JoinGameAsync("ROOM", "Alice");
+        await bob.JoinGameAsync("ROOM", "Bob");
+        await mallory.JoinGameAsync("OTHER", "Alice"); // même pseudo, autre room
         await mallory.UpdatePositionAsync(0, 0);
         await mallory.LeaveGameAsync();
         await alice.UpdatePositionAsync(7400, 7400);

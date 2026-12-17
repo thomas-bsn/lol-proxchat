@@ -4,26 +4,19 @@ using LoLProximityChat.App.Localization;
 using LoLProximityChat.Core.Audio;
 using LoLProximityChat.Core.Models;
 using LoLProximityChat.Core.Services;
+using LoLProximityChat.Core.Voice;
 
 namespace LoLProximityChat.App.ViewModels
 {
-    // Glue between the LoL Live API, the minimap tracker, the server and Discord.
+    // Glue between the LoL Live API, the minimap tracker, the server and the room's voice.
     public class GameSessionViewModel : IAsyncDisposable
     {
         private readonly SignalRClient _signalR;
         private readonly AppConfig _config = AppConfig.Load();
-        private readonly DiscordRpcService _discord;
         private readonly MinimapTracker _tracker;
         private readonly TrackerLoop _trackerLoop;
-
-        private Dictionary<string, string> _discordMapping = new();
-
-        // "" until Discord has authenticated the linked account
-        public string MyDiscordUsername => _discord.CurrentUser?.Username ?? "";
-
-        public bool DiscordLinked => _discord.AccessToken != null;
-        public DiscordUser? DiscordUser => _discord.CurrentUser;
-        public event Action? DiscordLinkChanged;
+        private readonly VoiceSession _voice; // the room's voice: peers, volumes from the server (#45)
+        private readonly WindowsAudio _audio; // mic + speakers, the app's: the room's voice plugs in while in a room
 
         private string _currentGameId = "";
         private bool _joinedAtLoading;  // room joined on the loading screen, before League's live API answers
@@ -42,64 +35,42 @@ namespace LoLProximityChat.App.ViewModels
         public bool ServerConnected { get; private set; }
         public string? ServerError => _signalR.LastError;
         public bool UpdateRequired => _signalR.UpdateRequired;
-        public bool DiscordRunning => _discord.IsPipeConnected;
-        public string DiscordStatus => Loc.T(_discord.Status, _discord.StatusDetail);
-        public string DiscordStatusKey => _discord.Status;
-        public DiscordUser? FindVoiceMember(string discordName) => _discord.FindVoiceUser(discordName);
-        public bool? InVoiceChannel { get; private set; }
-        public IReadOnlyCollection<string> VoiceMemberNames => _discord.VoiceMembers.Keys;
-        // Discord usernames of the players in our room: they have Rift Voice
-        // Discord users known to have Rift Voice: our room's players, and those online by the server
-        public IEnumerable<string> RoomDiscordNames => _discordMapping.Values.Concat(_onlineDiscordNames);
-        private IReadOnlyList<string> _onlineDiscordNames = [];
+
+        // Riot IDs of the asked lobby players that have Rift Voice open, by the server (presence)
+        public IReadOnlyList<string> OnlineRiotIds { get; private set; } = [];
         private string? _sentPresence; // the server forgets it on reconnect: null = send again
         private DateTime _lastPresencePoll;
         private bool _pollingPresence;
 
-        // Called every second by the main window: says who we are, and asks which voice members have Rift Voice (every 3 s)
-        public async Task UpdatePresenceAsync()
+        // Called every second by the main window: says who we are, and asks which lobby players have Rift Voice (every 3 s)
+        public async Task UpdatePresenceAsync(string? myRiotId, IReadOnlyList<string> lobbyMembers)
         {
             if (_pollingPresence || !ServerConnected || DateTime.UtcNow - _lastPresencePoll < TimeSpan.FromSeconds(3)) return;
             _pollingPresence = true;
             _lastPresencePoll = DateTime.UtcNow;
             try
             {
-                if (MyDiscordUsername != _sentPresence && await _signalR.SetDiscordAsync(MyDiscordUsername))
-                    _sentPresence = MyDiscordUsername;
-                var members = VoiceMemberNames.ToList();
-                _onlineDiscordNames = members.Count == 0 ? [] : await _signalR.WhoHasRiftVoiceAsync(members) ?? [];
+                if (myRiotId != null && myRiotId != _sentPresence && await _signalR.SetRiotIdAsync(myRiotId))
+                    _sentPresence = myRiotId;
+                OnlineRiotIds = lobbyMembers.Count == 0 ? [] : await _signalR.WhoHasRiftVoiceAsync(lobbyMembers) ?? [];
             }
             finally { _pollingPresence = false; }
         }
 
-        // The Discord account of a LoL player, if they are in our voice channel
-        public DiscordUser? FindVoiceUser(string lolName)
-        {
-            var discordName = lolName == _localPlayerName ? MyDiscordUsername
-                : _discordMapping.GetValueOrDefault(lolName, "");
-            return discordName == "" ? null : _discord.FindVoiceUser(discordName);
-        }
+        // Green ring: us while our mic sends, the others while we hear them (#47)
+        public bool IsTalking(string riotId) =>
+            riotId == _localPlayerName ? _audio.Settings.Talk.State == MicState.Talking : _voice.IsTalking(riotId);
 
-        // Discord says this LoL player is talking (callers show it for allies only). Event on the UI thread.
-        public bool IsTalking(string lolName) => FindVoiceUser(lolName) is { } user && _discord.IsSpeaking(user.Id);
+        // Someone started or stopped talking, us included. UI thread.
         public event Action? TalkingChanged;
 
         // Diagnostic: last seen states
         private (float x, float y)? _lastPos;
 
-        public GameSessionViewModel(SignalRClient signalR)
+        public GameSessionViewModel(SignalRClient signalR, WindowsAudio audio)
         {
             _signalR = signalR;
-            _discord = new DiscordRpcService(_config.DiscordClientId, _config.ServerUrl,
-                _config.DiscordAccessToken == "" ? null : _config.DiscordAccessToken);
-            _discord.OnLinkChanged += () =>
-            {
-                var config = AppConfig.Load();
-                config.DiscordAccessToken = _discord.AccessToken ?? "";
-                config.Save();
-                Rejoin(); // a room joined before Discord authenticated sent an empty Discord name: nobody could find us
-                Dispatcher.UIThread.Post(() => DiscordLinkChanged?.Invoke());
-            };
+            _audio = audio;
 
             _tracker = new MinimapTracker(
                 _config.MinimapX,
@@ -108,14 +79,11 @@ namespace LoLProximityChat.App.ViewModels
             );
             _trackerLoop = new TrackerLoop(_tracker.Tick, SendPositionAsync);
 
-            _discord.OnVoiceMembersChanged += members => InVoiceChannel = members.Count > 0;
-            _discord.OnSpeakingChanged += (_, _) => Dispatcher.UIThread.Post(() => TalkingChanged?.Invoke());
+            _voice = new VoiceSession(_signalR); // applies VolumesUpdated to each incoming voice
+            _voice.TalkingChanged += (_, _) => Dispatcher.UIThread.Post(() => TalkingChanged?.Invoke());
+            _audio.Settings.Talk.StateChanged += _ => Dispatcher.UIThread.Post(() => TalkingChanged?.Invoke());
 
-            _signalR.OnDiscordMapping += mapping => _discordMapping = mapping;
-
-            _signalR.OnVolumesUpdated += volumes => ApplyVolumesAsync(volumes).LogErrors("Volumes");
-
-            _signalR.OnPlayerJoined += (playerName, _) => Dispatcher.UIThread.Post(() => AddRoomPlayer(playerName));
+            _signalR.OnPlayerJoined += playerName => Dispatcher.UIThread.Post(() => AddRoomPlayer(playerName));
 
             _signalR.OnExistingPlayers += players => Dispatcher.UIThread.Post(() =>
             {
@@ -123,42 +91,40 @@ namespace LoLProximityChat.App.ViewModels
                     AddRoomPlayer(name);
             });
 
-            _signalR.OnPlayerLeft += playerName =>
-            {
-                // the server only resends the mapping on join; copy so readers never see a dictionary being changed
-                _discordMapping = _discordMapping.Where(kv => kv.Key != playerName).ToDictionary(kv => kv.Key, kv => kv.Value);
-                Dispatcher.UIThread.Post(() => RoomPlayers.Remove(playerName));
-            };
+            _signalR.OnPlayerLeft += playerName => Dispatcher.UIThread.Post(() => RoomPlayers.Remove(playerName));
 
             _signalR.OnConnectionChanged += connected => ServerConnected = connected;
 
-            _signalR.OnReconnected += Rejoin;
+            _signalR.OnReconnected += () => RejoinAsync().LogErrors("Rejoin");
         }
 
         private bool? _sentDead; // the server forgets it on (re)join: null = send again
         private string? _sentChampion; // same
 
-        private void Rejoin()
+        private async Task RejoinAsync()
         {
             _sentDead = null;
             _sentChampion = null;
             _sentPresence = null;
             if (_currentGameId != "" && _localPlayerName != "")
-                _signalR.JoinGameAsync(_currentGameId, _localPlayerName, MyDiscordUsername).LogErrors("Rejoin");
+            {
+                StartVoice(_localPlayerName); // fresh calls to everyone the server lists again
+                await _signalR.JoinGameAsync(_currentGameId, _localPlayerName);
+            }
         }
 
-        private async Task ApplyVolumesAsync(Dictionary<string, float> volumes)
+        // Before every JoinGame: the server answers it with ExistingPlayers, which start the calls.
+        // The mic reaches the room through TalkGate (push-to-talk / voice activity / mute).
+        private void StartVoice(string localName)
         {
-            foreach (var (lolName, volume) in volumes)
-            {
-                if (!_discordMapping.TryGetValue(lolName, out var discordUsername))
-                    continue;
+            _voice.Join(localName);
+            _audio.Session = _voice;
+        }
 
-                if (_discord.FindVoiceUserId(discordUsername) is not { } userId)
-                    continue;
-
-                await _discord.SetUserVolumeAsync(userId, volume);
-            }
+        private void StopVoice()
+        {
+            _audio.Session = null;
+            _voice.Leave();
         }
 
         // Tracker loop thread
@@ -182,34 +148,27 @@ namespace LoLProximityChat.App.ViewModels
             if (_isConnected) return;
             _isConnected = true;
             await _signalR.ConnectAsync();
-            await _discord.ConnectAsync();
             await Task.Delay(500);
             ConnectionChecked = true;
-        }
-
-        public Task LinkDiscordAsync() => _discord.LinkAsync();
-
-        public async Task UnlinkDiscordAsync()
-        {
-            await ResetDiscordVolumesAsync(); // no volume left lowered once we lose control
-            _discord.Unlink();
         }
 
         private CancellationTokenSource? _testCts;
         private Task _testRun = Task.CompletedTask;
         public bool IsTestMode => _testCts != null;
 
-        public async Task StartTestModeAsync()
+        // myRiotId: the League client's, if open (then the others see our summoner icon); else the Windows user name
+        public async Task StartTestModeAsync(string? myRiotId)
         {
             if (_testCts != null || (_currentGameId != "" && !_joinedAtLoading)) return;
             await EnsureConnectedAsync();
             if (_testCts != null || (_currentGameId != "" && !_joinedAtLoading)) return; // a real game may have been joined meanwhile
 
             _joinedAtLoading = false;
-            _localPlayerName = MyDiscordUsername != "" ? MyDiscordUsername : Environment.UserName;
+            _localPlayerName = myRiotId ?? Environment.UserName;
             _currentGameId = TestMode.Room;
             _testCts = new CancellationTokenSource();
-            _testRun = TestMode.RunAsync(_signalR, _localPlayerName, MyDiscordUsername, _testCts.Token);
+            StartVoice(_localPlayerName);
+            _testRun = TestMode.RunAsync(_signalR, _localPlayerName, _testCts.Token);
         }
 
         public async Task StopTestModeAsync()
@@ -220,7 +179,7 @@ namespace LoLProximityChat.App.ViewModels
             cts.Cancel();
             await _testRun;
             cts.Dispose();
-            await OnGameEndedAsync(); // Discord volumes back to normal and leave the TEST room
+            await OnGameEndedAsync(); // hang up and leave the TEST room
         }
 
         public async Task OnStateAsync(GameState state)
@@ -309,7 +268,8 @@ namespace LoLProximityChat.App.ViewModels
             _sentChampion = null;
             Console.WriteLine($"[JOIN] room {gameId}");
             Dispatcher.UIThread.Post(RoomPlayers.Clear); // the server sends ExistingPlayers for the new room
-            await _signalR.JoinGameAsync(_currentGameId, _localPlayerName, MyDiscordUsername);
+            StartVoice(localName);
+            await _signalR.JoinGameAsync(_currentGameId, _localPlayerName);
         }
 
         public string DiagnosticText
@@ -324,26 +284,17 @@ namespace LoLProximityChat.App.ViewModels
                 sb.AppendLine(Loc.T("DiagTracker", Loc.T(_tracker.State == TrackingState.Locked ? "TrackerLocked" : "TrackerScanning"),
                     _lastPos is { } p ? $"{p.x:F0}, {p.y:F0}" : "—"));
                 sb.AppendLine("  " + _tracker.Debug);
-                sb.AppendLine(Loc.T("DiagDiscord", Connected(_discord.IsPipeConnected), DiscordStatus));
-                sb.AppendLine(Loc.T("DiagVoice", _discord.VoiceMembers.Count == 0 ? Loc.T("DiagNoMembers") : string.Join(", ", _discord.VoiceMembers.Keys)));
-
-                var players = _discordMapping.Keys.Where(n => n != _localPlayerName); // no per-player volume: it would show enemy distance
-                foreach (var name in players)
-                {
-                    var discordName = _discordMapping.GetValueOrDefault(name, "");
-                    var voice = discordName == "" ? Loc.T("DiagNoDiscord")
-                              : _discord.FindVoiceUserId(discordName) != null ? Loc.T("DiagFoundInVoice", discordName)
-                              : Loc.T("DiagNotInVoice", discordName);
-                    sb.AppendLine($"  {name}: {voice}");
-                }
+                var heard = _voice.ConnectedPeers.ToList();
+                sb.AppendLine(Loc.T("DiagRiftVoice", heard.Count == 0 ? "—" : string.Join(", ", heard)));
                 return sb.ToString().TrimEnd();
             }
         }
 
-        // "Try again": reconnects the server and Discord, then rejoins the game on the next tick
+        // "Try again": reconnects the server, then rejoins the game on the next tick
         public async Task ReconnectAsync()
         {
             await StopTestModeAsync(); // otherwise the test loop keeps sending positions to TEST
+            StopVoice();
             _isConnected = false;
             _currentGameId = "";
             _joinedAtLoading = false;
@@ -354,13 +305,10 @@ namespace LoLProximityChat.App.ViewModels
             await EnsureConnectedAsync();
         }
 
-        // Settings > Restore volumes: original volume (default) or 100 %
-        public Task ResetDiscordVolumesAsync() => _discord.ResetVolumesAsync(AppConfig.Load().RestoreVolumes);
-
         public async Task OnGameEndedAsync()
         {
-            await _trackerLoop.StopAsync(); // no position sent after leaving, and no tick racing the reset
-            await ResetDiscordVolumesAsync();
+            await _trackerLoop.StopAsync(); // no position sent after leaving
+            StopVoice();
 
             if (_currentGameId != "")
                 await _signalR.LeaveGameAsync();
@@ -369,7 +317,7 @@ namespace LoLProximityChat.App.ViewModels
             _localPlayerName = "";
             _joinedAtLoading = false;
             _modelLoaded = false;
-            _discordMapping = new();
+            _sentPresence = null; // JoinGame made the room name our presence: say our Riot ID again
             _tracker.Reset();
             Dispatcher.UIThread.Post(RoomPlayers.Clear);
         }
@@ -377,8 +325,8 @@ namespace LoLProximityChat.App.ViewModels
         public async ValueTask DisposeAsync()
         {
             await _trackerLoop.StopAsync();
+            StopVoice();
             _tracker.Dispose();
-            _discord.Dispose();
             await _signalR.DisposeAsync();
         }
     }

@@ -14,6 +14,8 @@
         <SolidColorBrush x:Key="EnemyBrush" Color="#F0525A"/>
         <!-- Stroke gear icon (Lucide "settings", ISC) -->
         <StreamGeometry x:Key="GearIcon">M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0z</StreamGeometry>
+        <StreamGeometry x:Key="MicIcon">M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1 -6 0z M5 11a7 7 0 0 0 14 0 M12 18v3</StreamGeometry>
+        <StreamGeometry x:Key="HeadphonesIcon">M3 14v-2a9 9 0 0 1 18 0v2 M4.5 14h1a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1 -1.5 1.5h-1a1.5 1.5 0 0 1 -1.5 -1.5v-3a1.5 1.5 0 0 1 1.5 -1.5z M18.5 14h1a1.5 1.5 0 0 1 1.5 1.5v3a1.5 1.5 0 0 1 -1.5 1.5h-1a1.5 1.5 0 0 1 -1.5 -1.5v-3a1.5 1.5 0 0 1 1.5 -1.5z</StreamGeometry>
         <!-- Window buttons drawn over the content (extended title bar): dark translucent grey, no frame -->
         <SolidColorBrush x:Key="TitleBarBackgroundBrush" Color="Transparent"/>
         <SolidColorBrush x:Key="CaptionButtonBackground" Color="#8C16181E"/>
@@ -98,6 +100,87 @@
         </Style>
         <Style Selector="Ellipse.dot.ok">
             <Setter Property="Fill" Value="{StaticResource AccentBrush}"/>
+        </Style>
+        <!-- Top bar mic and deafen (#41 mockup, screen 3): grey, green while talking, red while muted / deafened -->
+        <Style Selector="Button.pill">
+            <Setter Property="CornerRadius" Value="14"/>
+            <Setter Property="Padding" Value="12,5"/>
+            <Setter Property="Background" Value="#2A2E38"/>
+            <Setter Property="Foreground" Value="#F1F2F4"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style Selector="Button.pill.talking">
+            <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+            <Setter Property="Foreground" Value="#0F1116"/>
+        </Style>
+        <Style Selector="Button.pill.talking:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+            <Setter Property="Foreground" Value="#0F1116"/>
+        </Style>
+        <Style Selector="Button.pill.off">
+            <Setter Property="Background" Value="{StaticResource EnemyBrush}"/>
+            <Setter Property="Foreground" Value="#0F1116"/>
+        </Style>
+        <Style Selector="Button.pill.off:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource EnemyBrush}"/>
+            <Setter Property="Foreground" Value="#0F1116"/>
+        </Style>
+        <!-- First launch and settings: the two voice modes, the chosen one outlined (.on) -->
+        <Style Selector="Button.mode">
+            <Setter Property="Background" Value="#0F1116"/>
+            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="BorderBrush" Value="#2A2E38"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="12"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="VerticalContentAlignment" Value="Top"/>
+        </Style>
+        <Style Selector="Button.mode.on">
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+        </Style>
+        <Style Selector="Button.mode.on:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+        </Style>
+        <!-- Settings: the mode switch, the chosen side green -->
+        <Style Selector="Button.segment">
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#C3C7D0"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Button.segment.on">
+            <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+            <Setter Property="Foreground" Value="#0F1116"/>
+        </Style>
+        <Style Selector="Button.segment.on:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
+            <Setter Property="Foreground" Value="#0F1116"/>
+        </Style>
+        <!-- Settings: a shortcut, click to change it -->
+        <Style Selector="Button.key">
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="Background" Value="#0F1116"/>
+            <Setter Property="BorderBrush" Value="#2A2E38"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+        <!-- Settings: a secondary row label -->
+        <Style Selector="TextBlock.label">
+            <Setter Property="Foreground" Value="#C3C7D0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Path.small">
+            <Setter Property="Width" Value="15"/>
+            <Setter Property="Height" Value="15"/>
+            <Setter Property="StrokeThickness" Value="2"/>
+            <Setter Property="Stroke" Value="{Binding $parent[Button].Foreground}"/>
         </Style>
     </Application.Styles>
 </Application>

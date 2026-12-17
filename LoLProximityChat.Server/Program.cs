@@ -15,7 +15,15 @@ builder.Services.AddSingleton<RoomService>();
 builder.Services.AddSingleton<ServerStats>();
 builder.Services.AddSingleton<PresenceService>();
 builder.Services.AddSingleton<ResourceMonitor>();
-builder.Services.AddHttpClient();
+builder.Services.AddSingleton(sp => new RelayMonitor(builder.Configuration["TURN_METRICS_URL"], sp.GetRequiredService<TimeProvider>()));
+// TURN relay for strict NATs (#44): without TURN_SECRET the voice gets STUN only. Its address: TURN_URLS, else TURN_HOST,
+// else the box's public IP, found by itself (only looked up when a secret is set and no address is given)
+builder.Services.AddSingleton<PublicAddress>();
+var turnHost = builder.Configuration["TURN_HOST"];
+var autoHost = !string.IsNullOrEmpty(builder.Configuration["TURN_SECRET"]) && string.IsNullOrEmpty(builder.Configuration["TURN_URLS"]) && string.IsNullOrEmpty(turnHost);
+if (autoHost) builder.Services.AddHostedService(sp => sp.GetRequiredService<PublicAddress>());
+builder.Services.AddSingleton(sp => new TurnCredentials(builder.Configuration["TURN_SECRET"], builder.Configuration["TURN_URLS"], sp.GetRequiredService<TimeProvider>(),
+    autoHost ? () => sp.GetRequiredService<PublicAddress>().Current : () => turnHost));
 
 // The history and the admin session keys live on the /data volume (DATA_DIR), to survive a redeploy
 static string DataDir(IConfiguration config) => config["DATA_DIR"] is { Length: > 0 } dir ? dir : Path.Combine(AppContext.BaseDirectory, "data");
@@ -68,54 +76,6 @@ rooms.RoomClosed += room =>
 };
 app.Lifetime.ApplicationStopping.Register(() => rooms.CloseAll("restart"));
 
-// ── Endpoint OAuth Discord ─────────────────────────────────────────────────
-// Lu au démarrage : sans secret le serveur refuse de démarrer plutôt que d'envoyer null à Discord.
-var clientId     = Env("DISCORD_CLIENT_ID")
-                   ?? app.Configuration["Discord:ClientId"]
-                   ?? throw new InvalidOperationException("DISCORD_CLIENT_ID (ou Discord:ClientId) manquant");
-var clientSecret = Env("DISCORD_CLIENT_SECRET")
-                   ?? app.Configuration["Discord:ClientSecret"]
-                   ?? throw new InvalidOperationException("DISCORD_CLIENT_SECRET (ou Discord:ClientSecret) manquant");
-var redirectUri  = Env("DISCORD_REDIRECT_URI")
-                   ?? app.Configuration["Discord:RedirectUri"]
-                   ?? "http://localhost";
-
-app.MapPost("/auth/discord/token", async (TokenRequest? body, IHttpClientFactory factory, ILogger<Program> logger) =>
-{
-    if (body?.Code is null)
-        return Results.BadRequest("code manquant");
-
-    var http = factory.CreateClient();
-    var response = await http.PostAsync("https://discord.com/api/oauth2/token",
-        new FormUrlEncodedContent(new Dictionary<string, string>
-        {
-            ["grant_type"]    = "authorization_code",
-            ["code"]          = body.Code,
-            ["redirect_uri"]  = redirectUri,
-            ["client_id"]     = clientId,
-            ["client_secret"] = clientSecret,
-        }));
-
-    if (!response.IsSuccessStatusCode)
-    {
-        // le corps d'erreur Discord ne contient pas de secret (ex. {"error":"invalid_grant"})
-        logger.LogWarning("[DISCORD AUTH] Échange token échoué : {Status} {Error}",
-            (int)response.StatusCode, await response.Content.ReadAsStringAsync());
-        return Results.Problem("Échange token échoué");
-    }
-
-    var json        = await response.Content.ReadAsStringAsync();
-    var tokenResult = System.Text.Json.JsonDocument.Parse(json);
-    var accessToken = tokenResult.RootElement
-        .GetProperty("access_token").GetString();
-
-    logger.LogInformation("[DISCORD AUTH] Token obtenu");
-    return Results.Ok(new { access_token = accessToken });
-});
-
-
 app.Run();
-
-record TokenRequest(string? Code);
 
 public partial class Program; // for the tests' WebApplicationFactory

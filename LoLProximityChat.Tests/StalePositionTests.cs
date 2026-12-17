@@ -9,8 +9,8 @@ public class StalePositionTests
     {
         var time = new ManualTime();
         var rooms = new RoomService(time);
-        rooms.AddPlayer("a", "A", "ROOM", "a");
-        rooms.AddPlayer("b", "B", "ROOM", "b");
+        rooms.AddPlayer("a", "A", "ROOM");
+        rooms.AddPlayer("b", "B", "ROOM");
         rooms.UpdatePosition("a", 1000, 1000);
         rooms.UpdatePosition("b", 1000, 1000);
         return (rooms, time);

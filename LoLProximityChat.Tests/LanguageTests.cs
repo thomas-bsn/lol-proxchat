@@ -28,7 +28,7 @@ public class LanguageTests
         Assert.DoesNotContain(Strings("Strings.fr.resx"), kv => kv.Value.Trim() == "");
     }
 
-    // {l:Tr Key} in axaml, Loc.T("Key", ...) in the app, SetStatus("Key") in Discord's status: a typo would show the raw key
+    // {l:Tr Key} in axaml, Loc.T("Key", ...) in the app: a typo would show the raw key
     [Fact]
     public void Every_key_used_by_the_app_exists()
     {
@@ -36,7 +36,7 @@ public class LanguageTests
         var used = new[] { AppDir(), Path.Combine(AppDir(), "..", "LoLProximityChat.Core") }
             .SelectMany(dir => Directory.EnumerateFiles(dir, "*.*", SearchOption.AllDirectories))
             .Where(f => (f.EndsWith(".axaml") || f.EndsWith(".cs")) && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
-            .SelectMany(f => Regex.Matches(File.ReadAllText(f), @"\{l:Tr (\w+)\}|(?:Loc\.T|SetStatus)\(""(\w+)""")
+            .SelectMany(f => Regex.Matches(File.ReadAllText(f), @"\{l:Tr (\w+)\}|Loc\.T\(""(\w+)""")
                 .Select(m => m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value))
             .Distinct().ToList();
         Assert.NotEmpty(used);

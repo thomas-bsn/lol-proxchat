@@ -39,7 +39,7 @@ public class SignalingTests : IAsyncLifetime
         var received = new List<(string, string, string)>();
         client.OnSignalReceived += (from, kind, payload) => { lock (received) received.Add((from, kind, payload)); };
         await client.ConnectAsync();
-        await client.JoinGameAsync(room, name, "");
+        await client.JoinGameAsync(room, name);
         return (client, received);
     }
 
@@ -164,7 +164,7 @@ public class SignalingTests : IAsyncLifetime
         var existing = new TaskCompletionSource<List<string>>();
         rejoin.OnExistingPlayers += names => existing.TrySetResult(names);
         await rejoin.ConnectAsync();
-        await rejoin.JoinGameAsync("ROOM", "Bob#EUW", ""); // the app rejoined before the old connection dropped
+        await rejoin.JoinGameAsync("ROOM", "Bob#EUW"); // the app rejoined before the old connection dropped
 
         Assert.Equal(new[] { "Alice#EUW" }, await existing.Task.WaitAsync(TimeSpan.FromSeconds(5)));
     }

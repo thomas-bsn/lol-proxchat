@@ -1,19 +1,17 @@
 namespace LoLProximityChat.Core.Services
 {
     public enum AppScreen { FirstLaunch, Waiting, InGame, TestMode, Problem }
-    public enum AppProblem { None, DiscordClosed, ServerUnreachable, NotInVoiceChannel, UpdateRequired }
+    public enum AppProblem { None, ServerUnreachable, UpdateRequired }
 
     public record AppStatus(
-        bool DiscordLinked,
-        bool ConnectionChecked, // false while the first Discord/server connection attempt runs
-        bool DiscordRunning,
+        bool VoiceChosen, // the first launch screen saved a mic and a mode
+        bool ConnectionChecked, // false while the first server connection attempt runs
         bool ServerConnected,
-        bool? InVoiceChannel, // null until Discord has told us the selected channel
         bool InGame,
         bool TestMode,
         bool UpdateRequired = false); // the server turned this version away
 
-    public record VoiceMember(string Name, bool HasRiftVoice);
+    public record LobbyPlayer(string RiotId, bool HasRiftVoice);
 
     // Which main-window screen to show. Priority: update required > first launch > problem > in game > test mode > waiting.
     public static class ScreenRules
@@ -21,24 +19,18 @@ namespace LoLProximityChat.Core.Services
         public static (AppScreen, AppProblem) Pick(AppStatus s)
         {
             if (s.UpdateRequired) return (AppScreen.Problem, AppProblem.UpdateRequired); // nothing else works until then
-            if (!s.DiscordLinked) return (AppScreen.FirstLaunch, AppProblem.None);
-            var problem = !s.ConnectionChecked ? AppProblem.None
-                        : !s.DiscordRunning ? AppProblem.DiscordClosed
-                        : !s.ServerConnected ? AppProblem.ServerUnreachable
-                        : s.InVoiceChannel == false ? AppProblem.NotInVoiceChannel
-                        : AppProblem.None;
-            if (problem != AppProblem.None) return (AppScreen.Problem, problem);
+            if (!s.VoiceChosen) return (AppScreen.FirstLaunch, AppProblem.None);
+            if (s.ConnectionChecked && !s.ServerConnected) return (AppScreen.Problem, AppProblem.ServerUnreachable);
             if (s.InGame) return (AppScreen.InGame, AppProblem.None);
             if (s.TestMode) return (AppScreen.TestMode, AppProblem.None);
             return (AppScreen.Waiting, AppProblem.None);
         }
 
-        // Discord usernames are case-insensitive. Members of our room, or online by the server, have the app.
-        public static List<VoiceMember> VoiceRoster(
-            IEnumerable<string> voiceMembers, IEnumerable<string> roomDiscordNames, string myDiscordName)
+        // Riot IDs are case-insensitive. Players online by the server (presence) have the app, and so do I.
+        public static List<LobbyPlayer> LobbyRoster(IEnumerable<string> members, IEnumerable<string> online, string me)
         {
-            var withApp = new HashSet<string>(roomDiscordNames, StringComparer.OrdinalIgnoreCase) { myDiscordName };
-            return voiceMembers.Select(m => new VoiceMember(m, withApp.Contains(m))).ToList();
+            var withApp = new HashSet<string>(online, StringComparer.OrdinalIgnoreCase) { me };
+            return members.Select(m => new LobbyPlayer(m, withApp.Contains(m))).ToList();
         }
     }
 }
