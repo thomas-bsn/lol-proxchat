@@ -14,6 +14,7 @@ public sealed class RtcVoicePeer : IVoicePeer
     static readonly TimeSpan GatherTimeout = TimeSpan.FromSeconds(5); // STUN can be slow: send what we have
 
     readonly Func<Task<IReadOnlyList<IceServer>>> _iceServers;
+    readonly ConnectionDrop _drop = new();
     RTCPeerConnection? _pc;
     bool _closed;
     readonly object _lock = new();
@@ -24,7 +25,11 @@ public sealed class RtcVoicePeer : IVoicePeer
     readonly float[] _pcm = new float[Rate * 120 / 1000]; // the longest Opus frame
     volatile float _volume;
 
-    public event Action? Failed;
+    public event Action? Failed
+    {
+        add => _drop.Failed += value;
+        remove => _drop.Failed -= value;
+    }
     public bool Connected => _pc?.connectionState == RTCPeerConnectionState.connected;
     public float Volume { get => _volume; set => _volume = value; }
     public double BufferedMs => _jitter.BufferedMs;
@@ -51,10 +56,7 @@ public sealed class RtcVoicePeer : IVoicePeer
             new List<AudioFormat> { new(AudioCodecsEnum.OPUS, 111, Rate, 2, "minptime=10;useinbandfec=1") },
             MediaStreamStatusEnum.SendRecv));
         pc.onicegatheringstatechange += s => { if (s == RTCIceGatheringState.complete) _gathered.TrySetResult(); };
-        pc.onconnectionstatechange += s =>
-        {
-            if (s is RTCPeerConnectionState.failed or RTCPeerConnectionState.disconnected) Failed?.Invoke();
-        };
+        pc.onconnectionstatechange += _drop.OnState;
         pc.OnRtpPacketReceived += (_, media, packet) =>
         {
             if (media != SDPMediaTypesEnum.audio) return;
@@ -119,5 +121,30 @@ public sealed class RtcVoicePeer : IVoicePeer
         if (pc.iceGatheringState == RTCIceGatheringState.complete) _gathered.TrySetResult(); // may finish before the handler was attached
         await Task.WhenAny(_gathered.Task, Task.Delay(GatherTimeout));
         return pc.localDescription.sdp.ToString();
+    }
+}
+
+// When a connection counts as lost: "failed" at once, "disconnected" only if it lasts Grace. ICE often says
+// disconnected for a 1 s Wi-Fi blip and comes back on its own; redialing then costs 7-10 s of silence.
+public sealed class ConnectionDrop(Func<TimeSpan, Task>? delay = null)
+{
+    public static readonly TimeSpan Grace = TimeSpan.FromSeconds(5);
+
+    readonly Func<TimeSpan, Task> _delay = delay ?? (t => Task.Delay(t));
+    int _changes; // a disconnection is still the current state if nothing changed since
+
+    public event Action? Failed;
+
+    public void OnState(RTCPeerConnectionState state)
+    {
+        var change = Interlocked.Increment(ref _changes);
+        if (state == RTCPeerConnectionState.failed) Failed?.Invoke();
+        else if (state == RTCPeerConnectionState.disconnected) _ = FailIfStillDownAsync(change);
+    }
+
+    async Task FailIfStillDownAsync(int change)
+    {
+        await _delay(Grace);
+        if (Volatile.Read(ref _changes) == change) Failed?.Invoke();
     }
 }
