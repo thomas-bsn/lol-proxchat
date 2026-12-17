@@ -221,6 +221,7 @@ namespace LoLProximityChat.App.ViewModels
         private void ToggleSettings()
         {
             IsSettingsOpen = !IsSettingsOpen;
+            Voice.Audio.SettingsOpen = IsSettingsOpen; // the mic is only open in a room or here
             if (IsSettingsOpen) Voice.RefreshDevices();
             else Voice.CancelCapture();
         }

@@ -12,7 +12,8 @@ namespace LoLProximityChat.Core.Audio;
 // Mic and speakers, through WASAPI (shared mode, ~40 ms out: #42 found WaveOut's 80 ms too slow).
 // Windows only, not tested on Linux: what happens to the sound is in LocalAudio (settings) and VoiceSession (room).
 // Device ids are WASAPI endpoint ids (MMDevice.ID); null = Windows' default device.
-// Works without a room (Session null): level bar and monitoring for the mic test (#46).
+// The devices are open only while in a room (Session set) or while the settings are open (level bar, mic test: #46),
+// so Windows' mic indicator is off the rest of the time.
 // Create it off the UI thread: WASAPI objects made on an STA thread can't be used by NAudio's audio threads.
 public sealed class WindowsAudio : IDisposable, IMMNotificationClient
 {
@@ -26,7 +27,7 @@ public sealed class WindowsAudio : IDisposable, IMMNotificationClient
     string? _micOpen, _speakerOpen;     // in use, null = none
     bool _voiceProcessing = true;
     volatile VoiceSession? _session;
-    bool _disposed;
+    bool _settingsOpen, _active, _disposed; // _active: the devices are meant to be open
 
     public WindowsAudio(VoiceSession? session = null, string? micId = null, string? speakerId = null)
     {
@@ -35,6 +36,7 @@ public sealed class WindowsAudio : IDisposable, IMMNotificationClient
         _speakerChoice = speakerId;
         lock (_lock)
         {
+            _active = Wanted;
             // one missing device must not take the other down: no mic still hears, no speakers still talks
             OpenSpeakers();
             OpenMic();
@@ -46,7 +48,28 @@ public sealed class WindowsAudio : IDisposable, IMMNotificationClient
     public LocalAudio Settings { get; } = new();
 
     // The room the mic talks to and the speakers play; null outside a room
-    public VoiceSession? Session { get => _session; set => _session = value; }
+    public VoiceSession? Session
+    {
+        get => _session;
+        set { _session = value; InBackground(Follow); }
+    }
+
+    // The settings panel is open: the devices open for the level bar and monitoring
+    public bool SettingsOpen
+    {
+        set => InBackground(() => { _settingsOpen = value; Follow(); });
+    }
+
+    bool Wanted => _session != null || _settingsOpen;
+
+    // Open or close the devices when the need for them changes
+    void Follow()
+    {
+        if (Wanted == _active) return;
+        _active = Wanted;
+        OpenSpeakers();
+        OpenMic();
+    }
 
     // The chosen device was unplugged: Windows' default replaces it until it comes back. Background thread.
     public event Action<DataFlow, string>? DeviceLost;
@@ -89,7 +112,7 @@ public sealed class WindowsAudio : IDisposable, IMMNotificationClient
     {
         _output?.Dispose();
         (_output, _speakerOpen) = (null, null);
-        if (_disposed) return;
+        if (_disposed || !_active) return;
         WasapiOut? output = null;
         try
         {
@@ -112,7 +135,7 @@ public sealed class WindowsAudio : IDisposable, IMMNotificationClient
     {
         _capture?.Dispose();
         (_capture, _micOpen) = (null, null);
-        if (_disposed) return;
+        if (_disposed || !_active) return;
         WasapiCapture? capture = null;
         try
         {
