@@ -14,6 +14,7 @@
     <PackageReference Include="coverlet.collector" Version="6.0.0" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.11" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="8.0.0" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.18.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
     <PackageReference Include="SIPSorcery" Version="10.0.22" />
     <PackageReference Include="xunit" Version="2.5.3" />
@@ -22,6 +23,11 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\LoLProximityChat.App\Core\Models\champion_classifier.onnx" Link="Models\champion_classifier.onnx" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\LoLProximityChat.App\Core\Models\champion_labels.json" Link="Models\champion_labels.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

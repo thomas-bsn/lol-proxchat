@@ -1,0 +1,63 @@
+name: Model watch
+
+# Daily (and on demand): if LoLProxChat's models/ moved past the commit recorded in
+# LoLProximityChat.App/Core/Models/MODEL.md (he retrains on every LoL patch, see his
+# .github/workflows/icon-watch.yml), copy his new model files and open a PR to dev.
+# A human checks tracking in a real game before merging.
+#
+# PRs opened with GITHUB_TOKEN do not trigger other workflows: CI `test` won't run on it
+# by itself. Close and reopen the PR (or push a commit to it) to start CI.
+# Needs Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests".
+
+on:
+  schedule:
+    - cron: '0 10 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      UPSTREAM: danthi123/LoLProxChat
+      DIR: LoLProximityChat.App/Core/Models
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+
+      - name: Refresh model and open PR
+        run: |
+          set -euo pipefail
+          latest=$(gh api "repos/$UPSTREAM/commits?path=models&per_page=1" --jq '.[0].sha')
+          current=$(sed -n 's/^Source commit: //p' "$DIR/MODEL.md")
+          if [ "$latest" = "$current" ]; then echo "up to date ($current)"; exit 0; fi
+
+          branch="auto/model-${latest:0:7}"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            echo "$branch already pushed, PR pending"; exit 0
+          fi
+
+          raw() { gh api -H 'Accept: application/vnd.github.raw' "repos/$UPSTREAM/contents/models/$1?ref=$latest"; }
+          raw champion_classifier.onnx > "$DIR/champion_classifier.onnx"
+          raw champion_labels.json > "$DIR/champion_labels.json"
+          raw champion-classifier-metrics.json > "$DIR/champion-classifier-metrics.json"
+          patch=$(raw champion-icons-manifest.json | jq -r .version)
+          message=$(gh api "repos/$UPSTREAM/commits/$latest" --jq '.commit.message | split("\n")[0]')
+
+          sed -i "s/^Patch: .*/Patch: $patch/; s/^Source commit: .*/Source commit: $latest/" "$DIR/MODEL.md"
+          sed -i "/^- LoLProxChat /c\\- LoLProxChat, \"$message\" ($(date -u +%F))" "$DIR/MODEL.md"
+
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git checkout -b "$branch"
+          git add "$DIR"
+          git commit -m "feat(model): LoLProxChat classifier for patch $patch"
+          git push origin "$branch"
+          gh pr create --base dev --head "$branch" \
+            --title "Champion classifier: patch $patch" \
+            --body "Upstream: https://github.com/$UPSTREAM/commit/$latest ($message). Check tracking in a game, run CI (close/reopen this PR), then merge. If the label count changed, ChampionModelTests says so."
