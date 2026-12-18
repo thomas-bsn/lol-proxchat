@@ -38,6 +38,27 @@ public class CaptureReplayTests
                 .Select(p => ChampionLabels.FindIndex(labels, p.GetProperty("championName").GetString()!, p.GetProperty("rawChampionName").GetString()!)).ToList();
         }
 
+        // RIFTVOICE_SKIN_ICONS=<folder>: Community Dragon's hud/ listing as <alias>.html and its icons, for skin matching
+        SkinAwareScorer? skins = null;
+        if (Environment.GetEnvironmentVariable("RIFTVOICE_SKIN_ICONS") is { } iconDir)
+        {
+            var roster = JsonDocument.Parse(File.ReadAllText(Path.Combine(Folder!, "roster.json"))).RootElement.EnumerateArray().ToList();
+            var me = roster.First(p => p.GetProperty("IsLocalPlayer").GetBoolean());
+            var mates = roster.Select((p, i) => (p, id: i.ToString()))
+                .Where(x => x.p.GetProperty("team").GetString() == me.GetProperty("team").GetString()).ToList();
+            var sets = mates.Select(x =>
+            {
+                var alias = SkinMatcher.ChampionAlias(x.p.GetProperty("rawChampionName").GetString()!, x.p.GetProperty("championName").GetString()!);
+                var files = SkinMatcher.IconFilesForSkin(File.ReadAllText(Path.Combine(iconDir, alias + ".html")), alias, x.p.GetProperty("skinID").GetInt32());
+                return new SkinMatcher.TemplateSet(x.id, files.SelectMany(f =>
+                {
+                    var (px, iw, ih) = PngReader.Read(Path.Combine(iconDir, f));
+                    return SkinMatcher.IconTemplates(px, iw, ih);
+                }).ToArray());
+            }).ToList();
+            skins = new SkinAwareScorer(mates.First(x => x.p.GetProperty("IsLocalPlayer").GetBoolean()).id, mates.Select(x => x.id).ToList(), sets);
+        }
+
         var samples = File.ReadLines(Path.Combine(Folder!, "samples.jsonl")).Select(l => JsonDocument.Parse(l).RootElement).ToList();
         var d = new MinimapDetector();
         var csv = new StringBuilder("file,gameTime,dead,state,seen,sent,x,y,jumpPxPerS,processMs,classifyMs,raw,camera,events\n");
@@ -58,6 +79,7 @@ public class CaptureReplayTests
                 {
                     var sw = Stopwatch.StartNew();
                     var r = icons.Select(b => ChampionClassifier.Score(session, cls, rgba, w, h, b, team)).ToArray();
+                    if (skins != null) r = skins.Rescore(rgba, w, h, icons, r);
                     clsMs = sw.Elapsed.TotalMilliseconds;
                     raw = string.Join(" ", icons.Select((b, i) => FormattableString.Invariant($"{b.Cx:F0}:{b.Cy:F0}:{r[i]:F3}")));
                     return r;
@@ -87,6 +109,7 @@ public class CaptureReplayTests
 
         File.WriteAllText(Environment.GetEnvironmentVariable("RIFTVOICE_REPLAY_OUT") ?? Path.Combine(Folder!, "replay.csv"), csv.ToString());
         times.Sort();
+        if (skins != null) Console.WriteLine($"Skin match: matching {skins.Matching}, icons ours {skins.Tally.Self}, a teammate's {skins.Tally.Teammate}, unsure {skins.Tally.Unsure}");
         Console.WriteLine($"Replayed {samples.Count} frames, Process() without the model: median {times[times.Count / 2]:F2} ms, p95 {times[(int)(times.Count * 0.95)]:F2} ms");
     }
 
