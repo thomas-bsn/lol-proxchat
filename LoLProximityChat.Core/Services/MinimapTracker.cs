@@ -2,7 +2,6 @@
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using Microsoft.ML.OnnxRuntime;
-using Microsoft.ML.OnnxRuntime.Tensors;
 using System.Text.Json;
 
 namespace LoLProximityChat.Core.Services
@@ -42,7 +41,6 @@ namespace LoLProximityChat.Core.Services
         // Adapted from LoLProxChat (server/src/volumes.ts, commit 3d6c76b): past 2 s without seeing the icon, send nothing
         // rather than a guess, so nobody hears this player where they no longer are (#54)
         public static readonly TimeSpan LostAfter = TimeSpan.FromSeconds(2);
-        private int ExpectedIconDiam => MinimapDetector.IconDiamFor(_minimapSize);
 
         // ──────────────────────────────────────────────────────────────────────
         public MinimapTracker(int minimapX, int minimapY, int minimapSize)
@@ -111,40 +109,8 @@ namespace LoLProximityChat.Core.Services
         private (float x, float y)? SeenRecently() => DateTime.UtcNow - _seenAt <= LostAfter ? _detector.Position : null;
         private int _devSaveTick;
 
-        // One icon's square centred on the icon, not the blob's box (LoLProxChat tracking-helpers.ts iconCropBox,
-        // commit f78993a: the box takes in whatever the dilated ring merged with)
         private float ScoreBlob(byte[] pixels, int w, int h, MinimapDetector.Blob b)
-        {
-            if (_session == null) return 0f;
-
-            int side  = Math.Min(Math.Max(4, ExpectedIconDiam), Math.Min(w, h));
-            int cropX = Math.Clamp((int)MathF.Round(b.Cx - side / 2f), 0, w - side);
-            int cropY = Math.Clamp((int)MathF.Round(b.Cy - side / 2f), 0, h - side);
-            int cropW = side, cropH = side;
-
-            var tensor = new DenseTensor<float>(new[] { 1, 3, 32, 32 });
-            for (int ty = 0; ty < 32; ty++)
-            {
-                for (int tx = 0; tx < 32; tx++)
-                {
-                    int sx = cropX + (int)(tx / 31f * (cropW - 1));
-                    int sy = cropY + (int)(ty / 31f * (cropH - 1));
-                    int pi = (sy * w + sx) * 4;
-                    tensor[0, 0, ty, tx] = pixels[pi]     / 255f; // R
-                    tensor[0, 1, ty, tx] = pixels[pi + 1] / 255f; // G
-                    tensor[0, 2, ty, tx] = pixels[pi + 2] / 255f; // B
-                }
-            }
-
-            var inputs  = new List<NamedOnnxValue> { NamedOnnxValue.CreateFromTensor("input", tensor) };
-            using var results = _session.Run(inputs);
-            var logits  = results.First().AsEnumerable<float>().ToArray();
-
-            float maxL  = logits.Max();
-            float sumE  = logits.Sum(l => MathF.Exp(l - maxL));
-            float localE = MathF.Exp(logits[_localClassIndex] - maxL);
-            return localE / sumE;
-        }
+            => _session == null ? 0f : ChampionClassifier.Score(_session, _localClassIndex, pixels, w, h, b);
 
         // ── Screen capture ─────────────────────────────────────────────────────
         private IntPtr _hwnd; // cached: looking the process up on every tick is slow
