@@ -43,6 +43,7 @@ public sealed class VoiceSession : IAsyncDisposable
         signalR.OnPlayerLeft += _room.PlayerLeft;
         signalR.OnSignalReceived += (from, kind, payload) => _room.SignalAsync(from, kind, payload).LogErrors("Voice");
         signalR.OnVolumesUpdated += _room.SetVolumes;
+        signalR.OnListenersUpdated += _room.SetListeners;
     }
 
     // Before SignalRClient.JoinGameAsync: its ExistingPlayers start the calls
@@ -87,7 +88,7 @@ public sealed class VoiceSession : IAsyncDisposable
     // Riot IDs we hear, for the diagnostic
     public IEnumerable<string> ConnectedPeers => _room.Peers.Where(p => p.peer.Connected).Select(p => p.name);
 
-    // Capture thread: any number of samples, sent by 20 ms Opus frames to every connected peer
+    // Capture thread: any number of samples, sent by 20 ms Opus frames to the connected peers that hear us (#63)
     public void SendMic(ReadOnlySpan<float> samples)
     {
         while (samples.Length > 0)
@@ -98,8 +99,7 @@ public sealed class VoiceSession : IAsyncDisposable
             if ((_framed += n) < Frame) return;
             _framed = 0;
             var length = _encoder.Encode(_frame, Frame, _encoded, _encoded.Length);
-            var packet = _encoded[..length];
-            foreach (var (_, peer) in _room.Peers) peer.SendOpus(packet);
+            _room.SendOpus(_encoded[..length]);
         }
     }
 

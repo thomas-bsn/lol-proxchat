@@ -45,4 +45,12 @@ public class GameRoomTests
     [Fact]
     public void Empty_lobby_has_no_room()
         => Assert.Null(GameRoom.FromLobby([]));
+    [Fact]
+    public void Live_api_joins_a_new_room_only_in_a_custom_game()
+    {
+        Assert.True(GameRoom.RefusedNotCustom("NEW", "", isCustomGame: false)); // ranked, normal, or client unreachable
+        Assert.False(GameRoom.RefusedNotCustom("NEW", "", isCustomGame: true));
+        Assert.False(GameRoom.RefusedNotCustom("ROOM", "ROOM", isCustomGame: false)); // joined on the loading screen already
+        Assert.False(GameRoom.RefusedNotCustom(null, "", isCustomGame: false)); // nothing to join
+    }
 }

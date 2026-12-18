@@ -16,6 +16,7 @@
   <data name="Talking" xml:space="preserve"><value>Parle</value></data>
   <data name="YourTeam" xml:space="preserve"><value>TON ÉQUIPE</value></data>
   <data name="EnemyTeam" xml:space="preserve"><value>ÉQUIPE ENNEMIE</value></data>
+  <data name="NotCustomGame" xml:space="preserve"><value>Pas une partie personnalisée : Rift Voice ne marche qu'en partie personnalisée.</value></data>
   <data name="Room" xml:space="preserve"><value>Salon {0}</value></data>
   <data name="TestModeTitle" xml:space="preserve"><value>Mode test</value></data>
   <data name="TestModeHint" xml:space="preserve"><value>Les amis en mode test t'entendent comme si vous étiez tous au milieu de la carte.</value></data>

@@ -13,6 +13,26 @@ public class VoiceSessionTests : IAsyncLifetime
 {
     private WebApplication _app = null!;
     private readonly List<IAsyncDisposable> _owned = new();
+    private readonly CancellationTokenSource _stop = new();
+    private readonly Dictionary<SignalRClient, float> _x = new();
+
+    // Like the app's tracker: the position goes again ~4x/s, else the listener lists stop and expire (VoiceRoom.ListenersExpiry)
+    private async Task Move(SignalRClient signalR, float x)
+    {
+        bool first;
+        lock (_x) { first = !_x.ContainsKey(signalR); _x[signalR] = x; }
+        await signalR.UpdatePositionAsync(x, 0);
+        if (first) _ = Task.Run(async () =>
+        {
+            while (!_stop.IsCancellationRequested)
+            {
+                await Task.Delay(250);
+                float at;
+                lock (_x) at = _x[signalR];
+                try { await signalR.UpdatePositionAsync(at, 0); } catch { }
+            }
+        });
+    }
 
     public async Task InitializeAsync()
     {
@@ -29,6 +49,7 @@ public class VoiceSessionTests : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
+        _stop.Cancel();
         foreach (var o in _owned) await o.DisposeAsync();
         await _app.DisposeAsync();
     }
@@ -43,7 +64,7 @@ public class VoiceSessionTests : IAsyncLifetime
         await signalR.ConnectAsync();
         voice.Join(name);
         await signalR.JoinGameAsync("ROOM", name);
-        await signalR.UpdatePositionAsync(x, 0);
+        await Move(signalR, x);
         return (signalR, voice);
     }
 
@@ -75,8 +96,8 @@ public class VoiceSessionTests : IAsyncLifetime
         Assert.True(await Loudest(alice, bob, TimeSpan.FromSeconds(4)) > 0.2f, "Bob should hear Alice");
         Assert.True(await Loudest(bob, alice, TimeSpan.FromSeconds(1)) > 0.2f, "and Alice hear Bob");
 
-        await aliceSignalR.UpdatePositionAsync(0, 0); // still there (positions go stale after 5 s)
-        await bobSignalR.UpdatePositionAsync(5000, 0); // far away: silent
+        await Move(aliceSignalR, 0); // still there (positions go stale after 5 s)
+        await Move(bobSignalR, 5000); // far away: silent
         await Loudest(alice, bob, TimeSpan.FromMilliseconds(300)); // the volume slides down while Bob's speakers play
         Assert.True(await Loudest(alice, bob, TimeSpan.FromSeconds(1)) < 0.01f, "too far to be heard");
     }
@@ -91,7 +112,7 @@ public class VoiceSessionTests : IAsyncLifetime
         // what the app does when Bob's network comes back: the server sees him join again
         bob.Join("Bob");
         await bobSignalR.JoinGameAsync("ROOM", "Bob");
-        await bobSignalR.UpdatePositionAsync(0, 0);
+        await Move(bobSignalR, 0);
 
         Assert.True(await Loudest(alice, bob, TimeSpan.FromSeconds(4)) > 0.2f, "Bob should hear Alice again");
     }
@@ -150,7 +171,7 @@ public class VoiceSessionTests : IAsyncLifetime
         lock (changes) Assert.Equal([("Alice", true), ("Alice", false)], changes);
 
         // too far to be heard: no ring either, it would tell where Alice is
-        await bobSignalR.UpdatePositionAsync(5000, 0);
+        await Move(bobSignalR, 5000);
         await Play(alice, bob, 0, TimeSpan.FromMilliseconds(300));
         await Play(alice, bob, 0.5f, TimeSpan.FromSeconds(1));
         Assert.False(bob.IsTalking("Alice"));

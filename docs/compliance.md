@@ -79,7 +79,7 @@ The volume does not say where a player is, only that they are within 1350 units.
 
 ## Voice: peer to peer, with a TURN relay
 
-Voice goes from player to player (WebRTC through SIPSorcery, Opus codec, `Core/Voice/`), encrypted end to end by WebRTC (DTLS-SRTP). Each app opens one connection to every other player of its room and applies the server's volume to what it receives.
+Voice goes from player to player (WebRTC through SIPSorcery, Opus codec, `Core/Voice/`), encrypted end to end by WebRTC (DTLS-SRTP). Each app opens one connection to every other player of its room and applies the server's volume to what it receives. It sends its own voice only to the players the server says hear it (`ListenersUpdated`, a volume above 0 for them; `VoiceRoom.SendOpus`), and to nobody before the first list, after leaving the room, while its position is stale, or once the last list is more than 2 s old (`VoiceRoom.ListenersExpiry`; lists normally come about 4 times a second, and the server only sends one when a player of the room sends a position): a modified client out of range, or alive while the speaker is dead, receives nothing to turn up.
 
 When two players cannot reach each other directly (strict NAT), the voice goes through a **TURN relay** (coturn, next to the server). The app gets short-lived TURN credentials from the server only while it is in a room with someone else (`GetIceServers`, `Services/TurnCredentials.cs`). The relay forwards encrypted packets; it cannot hear them.
 
@@ -89,9 +89,12 @@ Measured against Riot's League policy, which rules out using "information not pr
 
 - **Fog of war is not respected.** Hearing is decided by distance alone. An enemy in a brush, behind a wall or in the fog, within 1350 units, is heard if they talk. This is the same gap as LoLProxChat's proximity mode. LoLProxChat's answer is its Camera mode (an enemy is heard only while their icon is drawn on your own minimap, which the game draws only for enemies your team sees); Rift Voice does not have it yet. Note that the minimap shows what your *team* sees, not only you, so even that check would let you hear an enemy that only a teammate sees.
 - **While dead**, hearing the players near your last position is information a dead player's screen does not give.
-- **Every voice reaches every app in the room.** The volume is applied by the listener's app, so a modified client could play enemies' voices at full volume from anywhere on the map. A fix is to have the server tell the *speaker's* app whom to send to, so that out-of-range players receive nothing.
+- ~~**Every voice reaches every app in the room.**~~ Fixed (#63, protocol 5): the server tells each speaker's app who hears it, and out-of-range players receive nothing. Within range, the volume is still applied by the listener's app, so a modified client can play a voice it does receive at full volume.
+- **Positions come from the client.** The server computes who hears whom from the positions the apps send, and trusts them. A modified client can send a false position to be within range of someone and receive their voice. The server checks nothing against the game, which it cannot see.
 - **The volume is a side channel.** The server sends each listener a continuous volume per player, enemies included: a modified client learns that an enemy is within 1350 units, and between 900 and 1350 units it can work out the distance from the value. LoLProxChat documents the same channel in its `threat-model.md`.
-- **Not limited to custom games.** The room is joined from the custom lobby, but also from the Live Client Data API alone, for any game in which other players run the app (`GameSessionViewModel.OnStateAsync`). Rift Voice is meant for custom games; nothing stops it in matchmade games yet.
+- **Not limited to custom games.** *Fixed (#64).* The room was joined from the Live Client Data API alone, for any game in which other players ran the app. Now `GameSessionViewModel.OnStateAsync` joins only if the League client's `GET /lol-gameflow/v1/session` says `gameData.isCustomGame` is true (`LcuLobby.IsCustomGame`); client unreachable or answer unreadable = no room. The test mode (Debug builds, room `TEST`) does not go through the Live API.
+
+These two fixes go further than the reference: LoLProxChat (commit `f78993a`, 2026-12-15) sends its voice to every peer of the room (`src/services/peer-connection.ts`, `addLocalStream` adds the mic track to each connection, and the listener's side applies the volume), and only checks the gameflow phase (`src-tauri/src/lcu.rs`, `fetch_gameflow_phase` on `/lol-gameflow/v1/gameflow-phase`), not whether the game is a custom game.
 - **`Process.MainModule`** is used to find League's install folder (`MinimapLayout.Load` on the game process, `LobbyPoller` on `LeagueClient`). On Windows this opens the process to list its loaded modules, which reads the module list from the target process. It is not a read of game data, and on the game process it is expected to be refused under Vanguard (the app then falls back to the folder the client reported), but `QueryFullProcessImageName` would avoid it entirely.
 - **Korea.** Riot has restricted LCU-using apps in Korea ([LCU API policy](https://www.riotgames.com/en/DevRel/changes-to-the-lcu-api-policy)). The app does not check the region: players in Korea should not run it.
 - **Unsupported endpoints.** Riot lists the LCU and Live Client Data APIs as officially unsupported: Riot can change them at any time, which would break the app.
@@ -116,7 +119,7 @@ Description to paste:
 >
 > It does not read game memory, inject into or hook the game, intercept network traffic, automate anything or send any input to the game, and shows no timers or enemy information. It is free with no ads.
 >
-> Known limits, stated plainly: hearing is by distance only, so a nearby enemy hidden by fog of war or a brush can be heard if they talk; a dead player hears players near where they died for a few seconds; the app does not block itself outside custom games or in Korea. We will change any of these if Riot asks, and update this description with every new feature.
+> Known limits, stated plainly: hearing is by distance only, so a nearby enemy hidden by fog of war or a brush can be heard if they talk; a dead player hears players near where they died for a few seconds; the app joins a room only in custom games, but does not block itself in Korea. We will change any of these if Riot asks, and update this description with every new feature.
 
 ## References
 
