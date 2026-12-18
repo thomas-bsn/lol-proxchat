@@ -48,6 +48,7 @@
     <Compile Include="..\LoLProximityChat.Core\Services\TaskLog.cs" Link="Linked\TaskLog.cs" />
     <Compile Include="..\LoLProximityChat.Core\Services\MinimapDetector.cs" Link="Linked\MinimapDetector.cs" />
     <Compile Include="..\LoLProximityChat.Core\Services\CaptureBundle.cs" Link="Linked\CaptureBundle.cs" />
+    <Compile Include="..\LoLProximityChat.Core\Services\ChampionScores.cs" Link="Linked\ChampionScores.cs" />
     <Compile Include="..\LoLProximityChat.Core\Voice\*.cs" Link="Linked\Voice\%(Filename)%(Extension)" />
     <Compile Include="..\LoLProximityChat.FakePlayer\FakePlayerArgs.cs" Link="Linked\FakePlayerArgs.cs" />
   </ItemGroup>
