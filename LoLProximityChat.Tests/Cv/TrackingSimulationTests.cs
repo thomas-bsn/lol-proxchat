@@ -288,4 +288,19 @@ public class TrackingSimulationTests
         Assert.True(_d.Seen);
         Near(pos, 150, 150);
     }
+
+    // Review of #39: isDead flipped late (or our icon hidden in the fountain), the 15 s base-only window after respawn
+    // refused every icon outside the base, ours included: muted for 15 s.
+    [Fact]
+    public void A_respawn_with_nobody_in_our_base_does_not_wait_15_s_to_find_us_walking_out()
+    {
+        PlayFor(2, _ => new MinimapScene().Self(100, 100, trail: (-1, 0)));
+        _d.Dead = true;
+        PlayFor(3, _ => new MinimapScene());
+        _d.Dead = false;
+        // already out of the fountain (bottom-left), walking up the lane with our path behind us
+        var pos = PlayFor(3, i => new MinimapScene().Self(90, 190 - i / 4.0, trail: (0, 1)));
+        Assert.True(_d.Seen);
+        Assert.True(MinimapScene.ToPixel(pos!.Value).x is > 85 and < 95);
+    }
 }

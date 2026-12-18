@@ -60,8 +60,10 @@ namespace LoLProximityChat.Core.Services
         // nothing is tracked (no lock on a teammate), the respawn rescans from scratch.
         public bool Dead { get; set; }
         private bool _wasDead;
-        private double _respawnMs = double.NegativeInfinity;
-        private const double RespawnBaseMs = 15_000;
+        private double _respawnMs = double.NegativeInfinity, _respawnBaseSeenMs;
+        // after a respawn only our base is searched, for up to 15 s; 1.5 s with no icon in a base ends that early
+        // (our icon hidden, or isDead flipped late and we are already walking out): it would mute us
+        private const double RespawnBaseMs = 15_000, RespawnBaseEmptyMs = 1_500;
         // Region pixel of the last position, and the smoothed classifier score per icon ("cx,cy"), for the Debug recorder
         public (float x, float y)? LastPixel => _last;
         public Dictionary<string, float> Scores => _clsSmoothed.GroupBy(s => $"{s.x:F0},{s.y:F0}").ToDictionary(g => g.Key, g => g.First().score);
@@ -188,7 +190,7 @@ namespace LoLProximityChat.Core.Services
             _velX = _velY = 0;
             _holdStartMs = 0; _lockedTicks = 0;
             _scanStartMs = now;
-            _respawnMs = now;
+            _respawnMs = _respawnBaseSeenMs = now;
             _wrongRuns = 0; _wrongLockTarget = null;
             _stacked = false;
             _bystanders = new(); _bystanderBlobs = new();
@@ -221,6 +223,12 @@ namespace LoLProximityChat.Core.Services
                 _bystanderBlobs = _bystanderBlobs.Except(pathed).ToList();
                 icons = icons.Concat(pathed).ToList();
             }
+            if (now - _respawnMs < RespawnBaseMs)
+            {
+                if (icons.Any(b => InBase(ToGame(b.Cx, b.Cy)))) _respawnBaseSeenMs = now;
+                else if (now - _respawnBaseSeenMs >= RespawnBaseEmptyMs) _respawnMs = double.NegativeInfinity;
+            }
+            bool baseOnly = now - _respawnMs < RespawnBaseMs;
             if (icons.Count == 0) return;
 
             // wait for the classifier's smoothing to settle (half that without one)
@@ -228,6 +236,7 @@ namespace LoLProximityChat.Core.Services
 
             // the icon the player has kept on screen while the others were not is us
             if (CameraDwell.Favourite(_dwell.Readings()) is { } fav && !BeyondReach(fav.X, fav.Y, now, baseOk: true)
+                && (!baseOnly || InBase(ToGame(fav.X, fav.Y)))
                 && NearestBlob(icons, fav.X, fav.Y, NearField) is { } pick)
             {
                 LockOn(pick, now, $"camera, on screen {fav.Dwell:P0}");
@@ -248,7 +257,7 @@ namespace LoLProximityChat.Core.Services
                 // Deviation from tracking.ts: we respawn in our fountain, so the first lock after a death is taken there.
                 // He leans on the classifier; on our captures it often cannot tell us (Zed skin 29 read as Jhin, #52),
                 // and the rescan locked a teammate mid-map for up to a minute.
-                if (now - _respawnMs < RespawnBaseMs && !InBase(ToGame(b.Cx, b.Cy))) continue;
+                if (baseOnly && !InBase(ToGame(b.Cx, b.Cy))) continue;
                 if (_lostAt != null)
                 {
                     bool identified = usable && cls[i] >= 0.5f && ClsScore(b, _clsRaw) >= FarReacquireMinRaw;
