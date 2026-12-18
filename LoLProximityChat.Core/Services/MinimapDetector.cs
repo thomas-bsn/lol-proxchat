@@ -43,6 +43,10 @@ namespace LoLProximityChat.Core.Services
         private const double ForcedReacquireHoldMs = 5000, ClassifierEveryMs = 500;
         private const float ClsFollowThreshold = 0.2f, FarReacquireThreshold = 0.9f, FarReacquireMinRaw = 0.3f;
         private const double MaxStackedMs = 15_000;
+        // tracking.ts normalizes once any icon clears 0.005. On our capture teammates' raw scores reach 0.02 (99th pct
+        // 0.018 over 140 labelled icons) while ours, when the model sees it at all, is 0.04-0.4: at 0.005 a teammate's
+        // noise became a sure 1.0 whenever ours was hidden (05:17 jump to the fountain).
+        private const float NormalizeFloor = 0.03f;
         private const int BystanderVouchRuns = 3;
 
         private int _size, _diam;
@@ -86,6 +90,13 @@ namespace LoLProximityChat.Core.Services
         private List<Blob> _stackBlobs = new();
 
         // icons left beside where we were lost: someone else's, until the classifier vouches for them
+        // evidence that the lock is on a teammate (tracking-helpers.ts nextWrongLockEvidence)
+        private const int WrongLockRuns = 6;
+        private const double WrongLockMinMs = 4000, WrongLockStaleMs = 3000;
+        private (float x, float y)? _wrongBest, _wrongLockTarget;
+        private int _wrongRuns;
+        private double _wrongFirstMs, _wrongLastMs;
+
         private sealed class Bystander { public float X, Y; public int Vouched; public double LastRunMs; }
         private List<Bystander> _bystanders = new();
         private List<Blob> _bystanderBlobs = new();
@@ -125,7 +136,9 @@ namespace LoLProximityChat.Core.Services
             if (classify != null && own.Count > 0 && nowMs - _lastClsRunMs >= ClassifierEveryMs)
             {
                 _lastClsRunMs = nowMs;
-                UpdateClassifierScores(own, classify(own));
+                var raw = classify(own);
+                UpdateClassifierScores(own, raw);
+                WeighWrongLock(own, raw, nowMs);
             }
 
             float WhiteScore(Blob b) => WhitePixelScore(b, white, viewport, w, h);
@@ -149,6 +162,7 @@ namespace LoLProximityChat.Core.Services
             _holdStartMs = _lastMovementMs = 0; _lockedTicks = 0;
             _scanStartMs = _lastTickMs = -1;
             _lastLockChangeMs = _lastClsRunMs = _respawnMs = double.NegativeInfinity;
+            _wrongRuns = 0; _wrongLockTarget = null;
             _wasDead = false;
             _clsSmoothed = new(); _clsRaw = new();
             _stacked = false; _stackOffset = _stackPartner = _lastClean = null;
@@ -175,6 +189,7 @@ namespace LoLProximityChat.Core.Services
             _holdStartMs = 0; _lockedTicks = 0;
             _scanStartMs = now;
             _respawnMs = now;
+            _wrongRuns = 0; _wrongLockTarget = null;
             _stacked = false;
             _bystanders = new(); _bystanderBlobs = new();
             _dwell.Reset();
@@ -271,6 +286,7 @@ namespace LoLProximityChat.Core.Services
             _stacked = false;
             _bystanders.Clear();
             _lastLockChangeMs = now;
+            _wrongRuns = 0; _wrongLockTarget = null;
             Report(b.Cx, b.Cy, seen: true);
             Console.WriteLine($"[Tracker] LOCKED ({why}) pixel=({b.Cx:F0},{b.Cy:F0}) game=({Position!.Value.x:F0},{Position.Value.y:F0})");
         }
@@ -296,6 +312,18 @@ namespace LoLProximityChat.Core.Services
                 return;
             }
 
+            // the model has kept saying, run after run, that the icon we follow is not us and another one is
+            if (_wrongLockTarget is { } wt)
+            {
+                _wrongLockTarget = null;
+                if (NearestBlob(icons, wt.x, wt.y, NearField) is { } named)
+                {
+                    Console.WriteLine("[Tracker] The model keeps naming another icon, not the one we follow: moving to it");
+                    Acquire(named, now, "classifier, wrong lock");
+                    return;
+                }
+            }
+
             if (CameraSwitch(icons, last, now)) return;
 
             if (_stacked && FindStack(last) == null && ResolveStackExit(icons, last) is { } partner) icons.Remove(partner);
@@ -310,6 +338,8 @@ namespace LoLProximityChat.Core.Services
             double holdSec = _holdStartMs > 0 ? (now - _holdStartMs) / 1000 : 0;
             float maxJump = Math.Max(20, (float)Math.Round(_diam * 2.0)) + (holdSec > 0 ? (float)Math.Round(_diam * holdSec) : 0);
 
+            // the model recognises something in view; when it doesn't, follow as without a classifier
+            bool clsHeard = _hasClassifier && _clsSmoothed.Any(c => c.score > 0);
             // Phase 1: best icon within jump range; inside the near field continuity alone is enough
             Blob? phase1 = null; float best = float.NegativeInfinity;
             float maxSq = maxJump * maxJump, nearSq = NearField * NearField;
@@ -322,8 +352,8 @@ namespace LoLProximityChat.Core.Services
                 // Beyond the near field the classifier has to vouch for it. Deviation from tracking.ts: without a
                 // classifier (champion unknown to the model) a movement path has to, or the hold's growing radius
                 // hands the lock to the nearest teammate, the very failure #39 describes.
-                if (!near && (_hasClassifier ? cls < ClsFollowThreshold : white(b) <= 0)) continue;
-                float score = _hasClassifier ? (pos * 0.35f + cls * 0.30f + white(b) * 0.20f) / 0.85f
+                if (!near && (clsHeard ? cls < ClsFollowThreshold : white(b) <= 0)) continue;
+                float score = clsHeard ? (pos * 0.35f + cls * 0.30f + white(b) * 0.20f) / 0.85f
                                              : (pos * 0.45f + white(b) * 0.25f) / 0.70f;
                 if (score > best) { best = score; phase1 = b; }
             }
@@ -371,6 +401,7 @@ namespace LoLProximityChat.Core.Services
         private void Acquire(Blob b, double now, string why)
         {
             _lastLockChangeMs = now;
+            _wrongRuns = 0; _wrongLockTarget = null;
             _bystanders.Clear();
             _velX = _velY = 0;
             _lockedTicks++;
@@ -554,7 +585,7 @@ namespace LoLProximityChat.Core.Services
         }
 
         // ── Classifier support (tracking.ts updateClassifierScores / getClassifierScore) ──
-        // Normalized to the best icon in view (the model ranks better than it scores) unless none clears 0.005,
+        // Normalized to the best icon in view (the model ranks better than it scores) unless none clears NormalizeFloor,
         // then smoothed per icon (EMA 0.4) so one bad crop does not flip anything.
         private void UpdateClassifierScores(List<Blob> icons, float[] raw)
         {
@@ -566,7 +597,7 @@ namespace LoLProximityChat.Core.Services
             for (int i = 0; i < icons.Count; i++)
             {
                 var b = icons[i];
-                float norm = max >= 0.005f ? raw[i] / max : 0;
+                float norm = max >= NormalizeFloor ? raw[i] / max : 0;
                 float prior = -1, bestD = tol;
                 foreach (var (x, y, s) in _clsSmoothed)
                 {
@@ -578,6 +609,45 @@ namespace LoLProximityChat.Core.Services
             }
             _clsSmoothed = smoothed;
             _clsRaw = rawList;
+        }
+
+        // tracking.ts weighWrongLock + tracking-helpers.ts nextWrongLockEvidence (f78993a): a run supports "wrong lock"
+        // when the icon we follow scores <= 0.1 and one other icon, more than an icon away, is the clear favourite
+        // (normalized >= 0.99); six such runs naming the same icon over 4 s, none stale, move the lock there.
+        // Silent runs (nothing over NormalizeFloor) are neutral; any other run resets.
+        // Deviation: his also needs the followed icon to stand still (his case was a ward), because his floor (0.005)
+        // lets a weak model's noise count. Ours (0.03) only counts runs where the model recognises something, and on
+        // our capture the wrong lock was a teammate walking off while the model named us for 30 s (09:04-09:35).
+        private void WeighWrongLock(List<Blob> icons, float[] raw, double now)
+        {
+            if (raw.Length != icons.Count) return;
+            if (_wrongRuns > 0 && now - _wrongLastMs > WrongLockStaleMs) _wrongRuns = 0;
+            if (State != TrackingState.Locked || _last is not { } last || _lockedTicks > 0 || _stacked) return;
+            float max = raw.Max();
+            if (max < NormalizeFloor) return;
+            int followed = -1, best = -1;
+            float fd = NearField;
+            for (int i = 0; i < icons.Count; i++)
+            {
+                float d = Dist(icons[i].Cx, icons[i].Cy, last.x, last.y);
+                if (d <= fd) { followed = i; fd = d; }
+            }
+            for (int i = 0; i < icons.Count; i++)
+                if (i != followed && (best < 0 || raw[i] > raw[best])) best = i;
+            bool supports = followed >= 0 && best >= 0 && raw[followed] / max <= 0.1f && raw[best] / max >= 0.99f
+                            && Dist(icons[best].Cx, icons[best].Cy, icons[followed].Cx, icons[followed].Cy) > _diam;
+            if (!supports) { _wrongRuns = 0; return; }
+            var b = (icons[best].Cx, icons[best].Cy);
+            if (_wrongRuns > 0 && _wrongBest is { } wb && Dist(b.Item1, b.Item2, wb.x, wb.y) > _diam) _wrongRuns = 0;
+            if (_wrongRuns == 0) _wrongFirstMs = now;
+            _wrongRuns++;
+            _wrongBest = b;
+            _wrongLastMs = now;
+            if (_wrongRuns >= WrongLockRuns && now - _wrongFirstMs >= WrongLockMinMs)
+            {
+                _wrongRuns = 0;
+                _wrongLockTarget = b;
+            }
         }
 
         private float ClsScore(Blob b, List<(float x, float y, float score)> scores)

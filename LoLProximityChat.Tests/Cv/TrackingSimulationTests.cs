@@ -213,6 +213,43 @@ public class TrackingSimulationTests
         Assert.False(_d.Seen);
     }
 
+    // Real game (#39, 18/12 capture, 05:17): Zed hidden a moment under an enemy icon at mid, the tracker jumped to a
+    // teammate in the fountain. The model knew none of them (raw 0.007 there, under 0.001 elsewhere), but normalised
+    // to the best icon in view 0.007 became 1.0, and the base exception let that re-acquire across the map.
+    [Fact]
+    public void A_teammate_the_model_barely_registers_is_not_reacquired_in_the_fountain()
+    {
+        float[] Noise(IReadOnlyList<MinimapDetector.Blob> icons) => icons.Select(b => b.Cy > 230 ? 0.007f : 0.0005f).ToArray();
+        PlayFor(3, _ => new MinimapScene().Self(140, 120, trail: (-1, 0)).Ally(20, 252), Noise);
+        for (int i = 0; i < 4; i++) // ours covered for under a second
+        {
+            var pos = Play(new MinimapScene().Ally(20, 252), Noise);
+            Assert.False(_d.Seen, $"frame {i}: took the fountain teammate");
+            Assert.True(pos is { } p && MinimapScene.ToPixel(p).x > 100);
+        }
+    }
+
+    // Real game (#39, 18/12 capture, 09:04-09:35): out of the fountain the lock stayed on Heimerdinger walking top
+    // while the model kept reading Zed mid (raw 0.25-0.55, Heimerdinger 0.000) for half a minute.
+    [Fact]
+    public void A_lock_on_a_walking_teammate_moves_to_the_icon_the_model_keeps_naming()
+    {
+        // no trail, no classifier yet: the scan can only guess, and takes the teammate first (raster order)
+        Near(PlayFor(2, _ => new MinimapScene().Ally(60, 60).Ally(180, 160)), 60, 60);
+        float[] Ours(IReadOnlyList<MinimapDetector.Blob> icons) => icons.Select(b => b.Cx > 120 ? 0.4f : 0f).ToArray();
+        var pos = PlayFor(8, i => new MinimapScene().Ally(60, 60 + i / 2.0).Ally(180, 160), Ours);
+        Near(pos, 180, 160);
+    }
+
+    [Fact]
+    public void A_model_that_recognises_nothing_never_moves_the_lock()
+    {
+        Near(PlayFor(2, _ => new MinimapScene().Ally(60, 60).Ally(180, 160)), 60, 60);
+        float[] Noise(IReadOnlyList<MinimapDetector.Blob> icons) => icons.Select(b => b.Cx > 120 ? 0.02f : 0f).ToArray();
+        var pos = PlayFor(10, i => new MinimapScene().Ally(60, 60 + i / 2.0).Ally(180, 160), Noise);
+        Assert.True(MinimapScene.ToPixel(pos!.Value).x < 100);
+    }
+
     [Fact]
     public void An_icon_the_classifier_is_sure_of_is_reacquired_across_the_map()
     {
