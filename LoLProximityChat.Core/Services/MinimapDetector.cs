@@ -338,8 +338,9 @@ namespace LoLProximityChat.Core.Services
             double holdSec = _holdStartMs > 0 ? (now - _holdStartMs) / 1000 : 0;
             float maxJump = Math.Max(20, (float)Math.Round(_diam * 2.0)) + (holdSec > 0 ? (float)Math.Round(_diam * holdSec) : 0);
 
-            // the model recognises something in view; when it doesn't, follow as without a classifier
-            bool clsHeard = _hasClassifier && _clsSmoothed.Any(c => c.score > 0);
+            // the model recognised something on its last run; when it doesn't, follow as without a classifier
+            // (from the raw output: smoothed scores decay but stay above 0 for ~100 s after the model goes silent)
+            bool clsHeard = _hasClassifier && _clsRaw.Any(c => c.score >= NormalizeFloor);
             // Phase 1: best icon within jump range; inside the near field continuity alone is enough
             Blob? phase1 = null; float best = float.NegativeInfinity;
             float maxSq = maxJump * maxJump, nearSq = NearField * NearField;

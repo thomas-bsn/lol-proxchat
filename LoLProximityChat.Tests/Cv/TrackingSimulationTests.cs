@@ -259,4 +259,19 @@ public class TrackingSimulationTests
         Assert.True(_d.Seen);
         Near(pos, 220, 60);
     }
+
+    // Review of #39: smoothed scores decay geometrically and stay above 0 for ~100 s after the model goes silent, so
+    // "the model recognises something" stayed true and a movement path no longer vouched for a step out of the near field.
+    [Fact]
+    public void Once_the_model_goes_silent_a_step_with_our_movement_path_is_followed_again()
+    {
+        float[] Knows(IReadOnlyList<MinimapDetector.Blob> icons) => icons.Select(b => b.Cx < 150 ? 0.4f : 0.1f).ToArray();
+        float[] Silent(IReadOnlyList<MinimapDetector.Blob> icons) => icons.Select(_ => 0f).ToArray();
+        PlayFor(2, _ => new MinimapScene().Self(100, 100, trail: (-1, 0)).Ally(220, 220), Knows);
+        PlayFor(3, _ => new MinimapScene().Self(100, 100, trail: (-1, 0)).Ally(220, 220), Silent);
+        // a flash: 35 px, past the near field, inside the jump radius, its path drawn behind it
+        var pos = PlayFor(1, _ => new MinimapScene().Self(135, 100, trail: (-1, 0)).Ally(220, 220), Silent);
+        Assert.True(_d.Seen);
+        Near(pos, 135, 100);
+    }
 }
