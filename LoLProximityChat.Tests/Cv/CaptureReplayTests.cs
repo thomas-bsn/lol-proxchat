@@ -40,7 +40,7 @@ public class CaptureReplayTests
 
         var samples = File.ReadLines(Path.Combine(Folder!, "samples.jsonl")).Select(l => JsonDocument.Parse(l).RootElement).ToList();
         var d = new MinimapDetector();
-        var csv = new StringBuilder("file,gameTime,dead,state,seen,sent,x,y,jumpPxPerS,processMs,classifyMs,raw,events\n");
+        var csv = new StringBuilder("file,gameTime,dead,state,seen,sent,x,y,jumpPxPerS,processMs,classifyMs,raw,camera,events\n");
         var log = new StringWriter();
         var stdout = Console.Out;
         (float x, float y)? prev = null; double prevT = 0, seenAt = double.NegativeInfinity;
@@ -79,7 +79,8 @@ public class CaptureReplayTests
                     s.GetProperty("dead").GetBoolean() ? 1 : 0, d.State, d.Seen ? 1 : 0, t - seenAt <= MinimapTracker_LostAfterMs ? 1 : 0,
                     px?.x.ToString("F0", CultureInfo.InvariantCulture) ?? "", px?.y.ToString("F0", CultureInfo.InvariantCulture) ?? "",
                     jump.ToString("F0", CultureInfo.InvariantCulture), (ms - clsMs).ToString("F2", CultureInfo.InvariantCulture),
-                    clsMs.ToString("F2", CultureInfo.InvariantCulture), raw, events)).Append('\n');
+                    clsMs.ToString("F2", CultureInfo.InvariantCulture), raw,
+                    d.CameraBox is { } cb ? $"{cb.x0}:{cb.y0}:{cb.x1}:{cb.y1}" : "", events)).Append('\n');
             }
         }
         finally { Console.SetOut(stdout); }
