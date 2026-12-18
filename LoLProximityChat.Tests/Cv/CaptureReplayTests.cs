@@ -62,6 +62,7 @@ public class CaptureReplayTests
                     raw = string.Join(" ", icons.Select((b, i) => FormattableString.Invariant($"{b.Cx:F0}:{b.Cy:F0}:{r[i]:F3}")));
                     return r;
                 };
+                d.Dead = s.GetProperty("dead").GetBoolean(); // as GameSessionViewModel passes the Live API's isDead
                 var watch = Stopwatch.StartNew();
                 d.Process(rgba, w, h, t, classify);
                 double ms = watch.Elapsed.TotalMilliseconds;

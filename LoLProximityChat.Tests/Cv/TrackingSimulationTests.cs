@@ -166,6 +166,25 @@ public class TrackingSimulationTests
         }
     }
 
+    // Real game (#39, 18/12 capture): a 40 s death timer let the rescan's reach grow over the whole map and lock a
+    // teammate, kept for up to a minute after respawn. The Live API says when we are dead.
+    [Fact]
+    public void While_dead_no_teammate_is_taken_and_the_respawn_finds_us_in_the_fountain()
+    {
+        PlayFor(2, _ => new MinimapScene().Ally(200, 200).Self(100, 100, trail: (-1, 0)));
+        _d.Dead = true;
+        for (int i = 0; i < 180; i++) // 40 s
+        {
+            Play(new MinimapScene().Ally(200 - i / 4, 200));
+            Assert.False(_d.Seen, $"frame {i}: took the teammate while dead");
+        }
+        _d.Dead = false;
+        // back in our fountain (bottom-left), no trail yet; the teammate still mid-map
+        var pos = PlayFor(2, _ => new MinimapScene().Ally(155, 200).Self(20, 252));
+        Assert.True(_d.Seen);
+        Near(pos, 20, 252);
+    }
+
     // ── minions and turrets ──
     [Fact]
     public void Never_locks_on_a_minion_wave_or_a_turret()

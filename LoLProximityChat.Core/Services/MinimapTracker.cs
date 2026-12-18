@@ -28,6 +28,8 @@ namespace LoLProximityChat.Core.Services
         // Pixel logic (detection, tracking) lives in MinimapDetector, Windows-free and tested on Linux (#39)
         private readonly MinimapDetector _detector = new();
         public  TrackingState State => _detector.State;
+        // The Live API's isDead: while dead nothing is tracked, the respawn rescans from our fountain (#39)
+        public  bool Dead { set => _detector.Dead = value; }
         // Diagnostics: what the last tick saw
         public  string Debug { get; private set; } = "no capture yet";
 #if DEBUG

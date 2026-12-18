@@ -195,6 +195,7 @@ namespace LoLProximityChat.App.ViewModels
                 await JoinRoomAsync(gameId, state.LocalPlayerName);
             if (gameId != null) _joinedAtLoading = false;
 
+            if (state.LocalPlayer is { } self) _tracker.Dead = self.IsDead;
             if (_currentGameId != "" && state.LocalPlayer is { } me && me.IsDead != _sentDead)
             {
                 _sentDead = me.IsDead;

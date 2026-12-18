@@ -52,6 +52,12 @@ namespace LoLProximityChat.Core.Services
         // Last reported position in game units (0-15000), extrapolated during a hold; null before the first lock
         public (float x, float y)? Position { get; private set; }
         public string Debug { get; private set; } = "";
+        // From the Live API (isDead), set by the caller. LoLProxChat tracking.ts onDeath / onRespawn (f78993a): while dead
+        // nothing is tracked (no lock on a teammate), the respawn rescans from scratch.
+        public bool Dead { get; set; }
+        private bool _wasDead;
+        private double _respawnMs = double.NegativeInfinity;
+        private const double RespawnBaseMs = 15_000;
         // Region pixel of the last position, and the smoothed classifier score per icon ("cx,cy"), for the Debug recorder
         public (float x, float y)? LastPixel => _last;
         public Dictionary<string, float> Scores => _clsSmoothed.GroupBy(s => $"{s.x:F0},{s.y:F0}").ToDictionary(g => g.Key, g => g.First().score);
@@ -98,6 +104,14 @@ namespace LoLProximityChat.Core.Services
             _hasClassifier = classify != null;
             Seen = false;
 
+            if (Dead)
+            {
+                if (!_wasDead) OnDeath();
+                Debug = "dead";
+                return Position;
+            }
+            if (_wasDead) OnRespawn(nowMs);
+
             var mask = Dilate(CreateMask(rgba, w, h), w, h);
             var all = FindBlobs(mask, w, h);
             var icons = ExcludeBystanders(FindIcons(mask, w, h, _diam, all).Where(b => b.Teal).ToList());
@@ -134,9 +148,34 @@ namespace LoLProximityChat.Core.Services
             _velX = _velY = 0;
             _holdStartMs = _lastMovementMs = 0; _lockedTicks = 0;
             _scanStartMs = _lastTickMs = -1;
-            _lastLockChangeMs = _lastClsRunMs = double.NegativeInfinity;
+            _lastLockChangeMs = _lastClsRunMs = _respawnMs = double.NegativeInfinity;
+            _wasDead = false;
             _clsSmoothed = new(); _clsRaw = new();
             _stacked = false; _stackOffset = _stackPartner = _lastClean = null;
+            _bystanders = new(); _bystanderBlobs = new();
+            _dwell.Reset();
+        }
+
+        // Only a lock knows where the body is (his deathPosition)
+        private void OnDeath()
+        {
+            _wasDead = true;
+            Position = State == TrackingState.Locked ? _lastSeenGame : null;
+            _holdStartMs = 0;
+            _stacked = false;
+        }
+
+        private void OnRespawn(double now)
+        {
+            _wasDead = false;
+            State = TrackingState.Scanning;
+            Position = null;
+            _last = null; _lastSeenGame = null; _lostAt = null; _lastClean = null;
+            _velX = _velY = 0;
+            _holdStartMs = 0; _lockedTicks = 0;
+            _scanStartMs = now;
+            _respawnMs = now;
+            _stacked = false;
             _bystanders = new(); _bystanderBlobs = new();
             _dwell.Reset();
         }
@@ -191,6 +230,10 @@ namespace LoLProximityChat.Core.Services
                                      : (ws * 0.35f + ring * 0.25f) / 0.60f;
                 // after losing us: an icon nothing identifies, further than we could have walked, is someone else
                 // (white pixels alone do not identify; in a base a movement path does: a recall lands there)
+                // Deviation from tracking.ts: we respawn in our fountain, so the first lock after a death is taken there.
+                // He leans on the classifier; on our captures it often cannot tell us (Zed skin 29 read as Jhin, #52),
+                // and the rescan locked a teammate mid-map for up to a minute.
+                if (now - _respawnMs < RespawnBaseMs && !InBase(ToGame(b.Cx, b.Cy))) continue;
                 if (_lostAt != null)
                 {
                     bool identified = usable && cls[i] >= 0.5f && ClsScore(b, _clsRaw) >= FarReacquireMinRaw;
