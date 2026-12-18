@@ -20,6 +20,17 @@ public class IconDetectionTests
     [Fact]
     public void A_turret_is_not_an_icon() => Assert.Empty(TealIcons(new MinimapScene().Turret(100, 120)));
 
+    // Ally turret markers (blue shield, gold border, number) are 19 px wide on a 367 px minimap whose icons are 31:
+    // 0.61 of an icon (dilated blob widths, as here), inside the old 0.6 floor; the smallest real champion icon (cut by an edge or an enemy icon
+    // on top) was 22 px, 0.71 (#39, 18/12 capture, 47 of 247 detected "icons" were turrets)
+    [Fact]
+    public void A_ring_turret_marker_sized_is_not_an_icon()
+        => Assert.Empty(TealIcons(new MinimapScene().Ring(100, 120, MinimapScene.Teal, diam: 12, thickness: 2)));
+
+    [Fact]
+    public void An_icon_cut_to_three_quarters_still_counts()
+        => Assert.Single(TealIcons(new MinimapScene().Ring(100, 120, MinimapScene.Teal, diam: 15, thickness: 2)));
+
     [Fact]
     public void A_minion_wave_is_not_an_icon() => Assert.Empty(TealIcons(new MinimapScene().Minions(100, 120)));
 

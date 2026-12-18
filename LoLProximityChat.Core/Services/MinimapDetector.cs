@@ -743,7 +743,9 @@ namespace LoLProximityChat.Core.Services
 
         private static List<Blob> FindIcons(byte[] mask, int w, int h, int iconDiam, List<Blob> blobs)
         {
-            float minSz = iconDiam * 0.6f, maxSz = iconDiam * 1.6f;
+            // Floor 0.66, not tracking.ts's 0.6: on real captures ally turret markers measure 0.61 of an icon (19/31 px)
+            // and passed as icons; the smallest real champion icon was 0.71 (22/31, cut by an edge or an enemy icon)
+            float minSz = iconDiam * 0.66f, maxSz = iconDiam * 1.6f;
             var icons = new List<Blob>();
             foreach (var b in blobs)
             {
