@@ -1,3 +1,4 @@
+﻿using System.Diagnostics;
 using LoLProximityChat.Core.Services;
 using LoLProximityChat.Core.Voice;
 using LoLProximityChat.Server.Hubs;
@@ -68,23 +69,42 @@ public class VoiceSessionTests : IAsyncLifetime
         return (signalR, voice);
     }
 
-    // Alice speaks (a 440 Hz tone, at the mic's pace) while Bob's speakers play: the loudest 20 ms Bob heard
-    private static async Task<float> Loudest(VoiceSession alice, VoiceSession bob, TimeSpan during)
+    // Alice's mic sends a 440 Hz tone at the given amplitude while Bob's speakers play, 20 ms at a time, until `done`
+    // (given the loudest sample of each 20 ms Bob hears) is true, or for `during`. Waits on a condition, not a fixed window:
+    // in the full suite under load the call takes seconds to set up and the server's updates come late.
+    // Stopwatch, not DateTime: the wall clock jumps by seconds under WSL.
+    static readonly TimeSpan Patience = TimeSpan.FromSeconds(30); // past VoiceRoom.ConnectTimeout: one redial included
+    private static async Task<bool> Play(VoiceSession alice, VoiceSession bob, float amplitude, Func<float, bool> done, TimeSpan? during = null)
     {
-        var tone = new float[960];
+        var mic = new float[960];
         var output = new float[960];
-        var loudest = 0f;
         var t = 0;
-        var end = DateTime.UtcNow + during;
-        while (DateTime.UtcNow < end)
+        var clock = Stopwatch.StartNew();
+        while (clock.Elapsed < (during ?? Patience))
         {
-            for (var i = 0; i < tone.Length; i++, t++) tone[i] = 0.5f * MathF.Sin(2 * MathF.PI * 440 * t / 48000);
-            alice.SendMic(tone);
+            for (var i = 0; i < mic.Length; i++, t++) mic[i] = amplitude * MathF.Sin(2 * MathF.PI * 440 * t / 48000);
+            alice.SendMic(mic);
             bob.ReadMix(output);
-            loudest = Math.Max(loudest, output.Max(Math.Abs));
+            if (done(output.Max(Math.Abs))) return true;
             await Task.Delay(20);
         }
-        return loudest;
+        return false;
+    }
+
+    private static Task Play(VoiceSession alice, VoiceSession bob, float amplitude, TimeSpan during) =>
+        Play(alice, bob, amplitude, _ => false, during);
+
+    private static Task<bool> Hears(VoiceSession alice, VoiceSession bob) => Play(alice, bob, 0.5f, peak => peak > 0.2f);
+
+    // Alice speaks and Bob hears nothing of her for 1 s in a row
+    private static Task<bool> Silent(VoiceSession alice, VoiceSession bob)
+    {
+        var quiet = Stopwatch.StartNew();
+        return Play(alice, bob, 0.5f, peak =>
+        {
+            if (peak >= 0.01f) quiet.Restart();
+            return quiet.Elapsed >= TimeSpan.FromSeconds(1);
+        });
     }
 
     [Fact]
@@ -93,13 +113,12 @@ public class VoiceSessionTests : IAsyncLifetime
         var (aliceSignalR, alice) = await Join("Alice", 0);
         var (bobSignalR, bob) = await Join("Bob", 0); // same spot: 100 %
 
-        Assert.True(await Loudest(alice, bob, TimeSpan.FromSeconds(4)) > 0.2f, "Bob should hear Alice");
-        Assert.True(await Loudest(bob, alice, TimeSpan.FromSeconds(1)) > 0.2f, "and Alice hear Bob");
+        Assert.True(await Hears(alice, bob), "Bob should hear Alice");
+        Assert.True(await Hears(bob, alice), "and Alice hear Bob");
 
         await Move(aliceSignalR, 0); // still there (positions go stale after 5 s)
-        await Move(bobSignalR, 5000); // far away: silent
-        await Loudest(alice, bob, TimeSpan.FromMilliseconds(300)); // the volume slides down while Bob's speakers play
-        Assert.True(await Loudest(alice, bob, TimeSpan.FromSeconds(1)) < 0.01f, "too far to be heard");
+        await Move(bobSignalR, 5000); // far away: the volume slides down while Bob's speakers play
+        Assert.True(await Silent(alice, bob), "too far to be heard");
     }
 
     [Fact]
@@ -107,14 +126,14 @@ public class VoiceSessionTests : IAsyncLifetime
     {
         var (_, alice) = await Join("Alice", 0);
         var (bobSignalR, bob) = await Join("Bob", 0);
-        Assert.True(await Loudest(alice, bob, TimeSpan.FromSeconds(4)) > 0.2f);
+        Assert.True(await Hears(alice, bob));
 
         // what the app does when Bob's network comes back: the server sees him join again
         bob.Join("Bob");
         await bobSignalR.JoinGameAsync("ROOM", "Bob");
         await Move(bobSignalR, 0);
 
-        Assert.True(await Loudest(alice, bob, TimeSpan.FromSeconds(4)) > 0.2f, "Bob should hear Alice again");
+        Assert.True(await Hears(alice, bob), "Bob should hear Alice again");
     }
 
     [Fact]
@@ -124,32 +143,16 @@ public class VoiceSessionTests : IAsyncLifetime
         var asked = 0;
         Func<Task<IReadOnlyList<IceServer>>> FromServer(SignalRClient s) => async () =>
         {
-            asked++;
+            Interlocked.Increment(ref asked);
             fromServer = await s.GetIceServersAsync(); // null outside a room (#44)
             return [];
         };
         var (_, alice) = await Join("Alice", 0, FromServer);
         var (_, bob) = await Join("Bob", 0);
 
-        Assert.True(await Loudest(alice, bob, TimeSpan.FromSeconds(4)) > 0.2f);
+        Assert.True(await Hears(alice, bob));
         Assert.NotNull(fromServer);
         Assert.Equal(1, asked); // once per room, not per call
-    }
-
-    // Bob's speakers play while Alice sends what the mic gives
-    private static async Task Play(VoiceSession alice, VoiceSession bob, float amplitude, TimeSpan during)
-    {
-        var mic = new float[960];
-        var output = new float[960];
-        var t = 0;
-        var end = DateTime.UtcNow + during;
-        while (DateTime.UtcNow < end)
-        {
-            for (var i = 0; i < mic.Length; i++, t++) mic[i] = amplitude * MathF.Sin(2 * MathF.PI * 440 * t / 48000);
-            alice.SendMic(mic);
-            bob.ReadMix(output);
-            await Task.Delay(20);
-        }
     }
 
     [Fact]
@@ -160,18 +163,19 @@ public class VoiceSessionTests : IAsyncLifetime
         var changes = new List<(string, bool)>();
         bob.TalkingChanged += (name, talking) => { lock (changes) changes.Add((name, talking)); };
 
-        await Play(alice, bob, 0, TimeSpan.FromSeconds(4)); // connected, gate closed: silence frames
+        Assert.True(await Play(alice, bob, 0, _ => bob.ConnectedPeers.Any()), "Bob should be connected to Alice");
+        await Play(alice, bob, 0, TimeSpan.FromSeconds(1)); // connected, gate closed: silence frames
         Assert.False(bob.IsTalking("Alice"));
 
-        await Play(alice, bob, 0.5f, TimeSpan.FromSeconds(1));
-        Assert.True(bob.IsTalking("Alice"));
-
-        await Play(alice, bob, 0, TimeSpan.FromSeconds(1)); // past the hold
-        Assert.False(bob.IsTalking("Alice"));
+        Assert.True(await Play(alice, bob, 0.5f, _ => bob.IsTalking("Alice")), "Bob should see Alice talking");
+        Assert.True(await Play(alice, bob, 0, _ => !bob.IsTalking("Alice")), "and stop past the hold");
         lock (changes) Assert.Equal([("Alice", true), ("Alice", false)], changes);
 
         // too far to be heard: no ring either, it would tell where Alice is
+        var far = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        bobSignalR.OnVolumesUpdated += v => { if (v.GetValueOrDefault("Alice") == 0) far.TrySetResult(); };
         await Move(bobSignalR, 5000);
+        await far.Task.WaitAsync(Patience);
         await Play(alice, bob, 0, TimeSpan.FromMilliseconds(300));
         await Play(alice, bob, 0.5f, TimeSpan.FromSeconds(1));
         Assert.False(bob.IsTalking("Alice"));
