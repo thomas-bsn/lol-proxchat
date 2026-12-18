@@ -50,7 +50,7 @@ namespace LoLProximityChat.Core.Services
         }
 
         // The square of side `side` centred on (cx, cy) of an RGBA buffer, bilinear to MatchSize² RGB; outside reads `fill`
-        private static float[] SampleSquare(IReadOnlyList<float> data, int w, int h, double cx, double cy, double side, float fill = 0)
+        private static float[] SampleSquare(float[] data, int w, int h, double cx, double cy, double side, float fill = 0)
         {
             var output = new float[MatchSize * MatchSize * 3];
             double step = side / MatchSize, x0 = cx - side / 2, y0 = cy - side / 2;
@@ -108,14 +108,20 @@ namespace LoLProximityChat.Core.Services
         public static List<(string Id, float Score)> MatchIcon(byte[] rgba, int w, int h, float cx, float cy, int iconDiam,
                                                                IReadOnlyList<TemplateSet> sets)
         {
-            var frame = new ByteAsFloat(rgba);
+            // the neighbourhood as floats, once: outside the frame reads 0, as SampleSquare's fill
+            int r = (int)Math.Ceiling(iconDiam * CropScales[^1] / 2) + MaxShift + 2, x0 = (int)cx - r, y0 = (int)cy - r, side = 2 * r + 1;
+            var patch = new float[side * side * 4];
+            for (int y = 0; y < side; y++)
+            for (int x = 0; x < side; x++)
+                if (x0 + x >= 0 && y0 + y >= 0 && x0 + x < w && y0 + y < h)
+                    for (int c = 0; c < 3; c++) patch[(y * side + x) * 4 + c] = rgba[((y0 + y) * w + x0 + x) * 4 + c];
             var best = sets.Select(_ => float.NegativeInfinity).ToArray();
             var where = new (double k, int dx, int dy)[sets.Count];
             var tried = new HashSet<(double, int, int)>();
             void TryAt(double k, int dx, int dy)
             {
                 if (!tried.Add((k, dx, dy))) return;
-                var v = NormalizedInner(SampleSquare(frame, w, h, cx + dx, cy + dy, iconDiam * k));
+                var v = NormalizedInner(SampleSquare(patch, side, side, cx - x0 + dx, cy - y0 + dy, iconDiam * k));
                 for (int si = 0; si < sets.Count; si++)
                     foreach (var t in sets[si].Vecs)
                     {
@@ -142,15 +148,6 @@ namespace LoLProximityChat.Core.Services
             if (ranked.Count == 0 || ranked[0].Score < MatchMinScore) return null;
             float margin = ranked[0].Score - (ranked.Count > 1 ? ranked[1].Score : 0);
             return margin >= MatchMinMargin ? ranked[0].Id : null;
-        }
-
-        // The frame's bytes seen as floats, so frame and icon share SampleSquare without copying the frame
-        private sealed class ByteAsFloat(byte[] b) : IReadOnlyList<float>
-        {
-            public float this[int i] => b[i];
-            public int Count => b.Length;
-            public IEnumerator<float> GetEnumerator() => b.Select(x => (float)x).GetEnumerator();
-            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
         }
 
         // ── Which icon files show a skin ───────────────────────────────────
@@ -230,18 +227,45 @@ namespace LoLProximityChat.Core.Services
             _sets = complete ? sets.Where(s => teamIds.Contains(s.Id)).ToList() : [];
         }
 
-        public float[] Rescore(byte[] rgba, int w, int h, IReadOnlyList<MinimapDetector.Blob> blobs, float[] model)
+        // nowMs: the detector's clock, for the teammate verdicts' TTL
+        public float[] Rescore(byte[] rgba, int w, int h, IReadOnlyList<MinimapDetector.Blob> blobs, float[] model, double nowMs)
         {
             if (!Matching) return model;
             int diam = MinimapDetector.IconDiamFor(w);
-            return blobs.Select((b, i) =>
+            var reach = Math.Max(5f, diam * 0.6f);
+            var marks = new List<Mark>();
+            var scores = blobs.Select((b, i) =>
             {
                 var who = SkinMatcher.WhoseIcon(rgba, w, h, b.Cx, b.Cy, diam, _sets);
+                var prev = Nearest(b.Cx, b.Cy, reach);
                 if (who == _selfId) { Tally.Self++; return Math.Max(model[i], SelfRaw); }
-                if (who != null) { Tally.Teammate++; return 0f; }
+                if (who != null)
+                {
+                    Tally.Teammate++;
+                    marks.Add(new(b.Cx, b.Cy, (prev?.Runs ?? 0) + 1, nowMs));
+                    return 0f;
+                }
                 Tally.Unsure++;
+                if (prev is { } p && nowMs - p.LastMs <= VerdictTtlMs) marks.Add(p with { X = b.Cx, Y = b.Cy }); // kept, not added to
                 return model[i];
             }).ToArray();
+            (_marks, _reach) = (marks, reach);
+            return scores;
         }
+
+        // Icons the match keeps calling a teammate's (tracking-helpers.ts TeammateVerdicts, f78993a): the detector
+        // never follows them. Picking an icon, one verdict passes it over; leaving a lock takes two (one bad crop must not).
+        private const int VerdictRuns = 2;
+        private const double VerdictTtlMs = 2000;
+        private sealed record Mark(float X, float Y, int Runs, double LastMs);
+        private List<Mark> _marks = [];
+        private float _reach = 5;
+
+        public bool IsTeammate(float x, float y, double nowMs, bool scanning)
+            => Nearest(x, y, _reach) is { } m && m.Runs >= (scanning ? 1 : VerdictRuns) && nowMs - m.LastMs <= VerdictTtlMs;
+
+        private Mark? Nearest(float x, float y, float reach)
+            => _marks.Select(m => (m, d: MathF.Sqrt((m.X - x) * (m.X - x) + (m.Y - y) * (m.Y - y))))
+                     .Where(t => t.d <= reach).OrderBy(t => t.d).Select(t => t.m).FirstOrDefault();
     }
 }

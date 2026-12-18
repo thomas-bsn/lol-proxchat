@@ -61,6 +61,7 @@ public class CaptureReplayTests
 
         var samples = File.ReadLines(Path.Combine(Folder!, "samples.jsonl")).Select(l => JsonDocument.Parse(l).RootElement).ToList();
         var d = new MinimapDetector();
+        if (skins != null) d.IsTeammate = skins.IsTeammate;
         var csv = new StringBuilder("file,gameTime,dead,state,seen,sent,x,y,jumpPxPerS,processMs,classifyMs,raw,camera,events\n");
         var log = new StringWriter();
         var stdout = Console.Out;
@@ -79,7 +80,7 @@ public class CaptureReplayTests
                 {
                     var sw = Stopwatch.StartNew();
                     var r = icons.Select(b => ChampionClassifier.Score(session, cls, rgba, w, h, b, team)).ToArray();
-                    if (skins != null) r = skins.Rescore(rgba, w, h, icons, r);
+                    if (skins != null) r = skins.Rescore(rgba, w, h, icons, r, t);
                     clsMs = sw.Elapsed.TotalMilliseconds;
                     raw = string.Join(" ", icons.Select((b, i) => FormattableString.Invariant($"{b.Cx:F0}:{b.Cy:F0}:{r[i]:F3}")));
                     return r;

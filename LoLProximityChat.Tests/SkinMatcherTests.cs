@@ -99,7 +99,7 @@ public class SkinMatcherTests
         var scorer = new SkinAwareScorer("zed", ["zed", "veigar", "xerath"], Team);
         var f = Frame((Icon(1), 60, 60), (Icon(2), 160, 160), (Icon(7), 260, 260));
 
-        var scores = scorer.Rescore(f, Size, Size, [At(60, 60), At(160, 160), At(260, 260)], [0.13f, 0.4f, 0.3f]);
+        var scores = scorer.Rescore(f, Size, Size, [At(60, 60), At(160, 160), At(260, 260)], [0.13f, 0.4f, 0.3f], 0);
 
         Assert.Equal(new[] { SkinAwareScorer.SelfRaw, 0f, 0.3f }, scores);
     }
@@ -110,6 +110,33 @@ public class SkinMatcherTests
         // Warwick's icon could not be had: his icon could pass for ours against the rest
         var scorer = new SkinAwareScorer("zed", ["zed", "veigar", "xerath", "warwick"], Team);
         var f = Frame((Icon(1), 60, 60));
-        Assert.Equal(new[] { 0.13f }, scorer.Rescore(f, Size, Size, [At(60, 60)], [0.13f]));
+        Assert.Equal(new[] { 0.13f }, scorer.Rescore(f, Size, Size, [At(60, 60)], [0.13f], 0));
+    }
+
+    [Fact]
+    public void An_icon_called_a_teammates_twice_in_a_row_is_set_aside_once_when_picking()
+    {
+        // tracking-helpers.ts TeammateVerdicts: one run passes it over when scanning, two leave a lock, 2 s TTL
+        var scorer = new SkinAwareScorer("zed", ["zed", "veigar", "xerath"], Team);
+        var f = Frame((Icon(1), 60, 60), (Icon(2), 160, 160));
+        scorer.Rescore(f, Size, Size, [At(60, 60), At(160, 160)], [0f, 0f], 1000);
+        Assert.True(scorer.IsTeammate(161, 160, 1500, scanning: true));
+        Assert.False(scorer.IsTeammate(161, 160, 1500, scanning: false));
+        Assert.False(scorer.IsTeammate(60, 60, 1500, scanning: true)); // ours
+
+        scorer.Rescore(f, Size, Size, [At(60, 60), At(162, 160)], [0f, 0f], 1500);
+        Assert.True(scorer.IsTeammate(162, 160, 2000, scanning: false));
+        Assert.False(scorer.IsTeammate(162, 160, 3600, scanning: false)); // stale
+    }
+
+    [Fact]
+    public void An_unsure_run_keeps_the_verdict_without_adding_to_it()
+    {
+        var scorer = new SkinAwareScorer("zed", ["zed", "veigar", "xerath"], Team);
+        var mate = Frame((Icon(2), 160, 160));
+        scorer.Rescore(mate, Size, Size, [At(160, 160)], [0f], 1000);
+        scorer.Rescore(Frame(), Size, Size, [At(160, 160)], [0f], 1500); // icon hidden: unsure
+        Assert.True(scorer.IsTeammate(160, 160, 1600, scanning: true));
+        Assert.False(scorer.IsTeammate(160, 160, 1600, scanning: false));
     }
 }

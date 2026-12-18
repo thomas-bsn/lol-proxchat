@@ -105,6 +105,9 @@ namespace LoLProximityChat.Core.Services
 
         private readonly CameraDwell _dwell = new();
 
+        /// <summary>Skin matching (SkinAwareScorer.IsTeammate): (x, y, nowMs, scanning) → the icon is a teammate's.</summary>
+        public Func<float, float, double, bool, bool>? IsTeammate;
+
         /// <summary>One frame: the minimap only, RGBA rows top-down. <paramref name="classify"/> (optional) gets the
         /// own-team icons at most every 500 ms and returns, for each, the model's probability that it is our champion.
         /// Returns <see cref="Position"/>.</summary>
@@ -132,7 +135,10 @@ namespace LoLProximityChat.Core.Services
 
             var (white, viewport) = BuildWhiteMasks(rgba, w, h);
             CameraBox = DescribeViewport(viewport, w, h);
-            var own = icons.Concat(_bystanderBlobs).ToList();
+            // Skin match hook (#39): icons it keeps calling a teammate's are still scored, never followed
+            var mates = IsTeammate is { } isMate ? icons.Where(b => isMate(b.Cx, b.Cy, nowMs, State == TrackingState.Scanning)).ToList() : [];
+            if (mates.Count > 0) icons = icons.Except(mates).ToList();
+            var own = icons.Concat(_bystanderBlobs).Concat(mates).ToList();
             _dwell.Update(own.Select(b => (b.Cx, b.Cy)).ToList(), CameraBox, nowMs, _dtSec * 1000, _diam);
 
             if (classify != null && own.Count > 0 && nowMs - _lastClsRunMs >= ClassifierEveryMs)
