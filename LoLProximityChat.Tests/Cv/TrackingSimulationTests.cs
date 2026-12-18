@@ -274,4 +274,18 @@ public class TrackingSimulationTests
         Assert.True(_d.Seen);
         Near(pos, 135, 100);
     }
+
+    // Review of #39: Reset (game over) forgot isDead, so a game that ended with us dead started the next one frozen
+    [Fact]
+    public void A_reset_after_a_game_ended_dead_tracks_the_next_game()
+    {
+        PlayFor(2, _ => new MinimapScene().Self(100, 100, trail: (-1, 0)));
+        _d.Dead = true;
+        PlayFor(1, _ => new MinimapScene());
+        _d.Reset();
+
+        var pos = PlayFor(2, _ => new MinimapScene().Self(150, 150, trail: (-1, 0)));
+        Assert.True(_d.Seen);
+        Near(pos, 150, 150);
+    }
 }

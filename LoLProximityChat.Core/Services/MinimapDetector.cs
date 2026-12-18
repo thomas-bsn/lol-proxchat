@@ -109,7 +109,7 @@ namespace LoLProximityChat.Core.Services
         public (float x, float y)? Process(byte[] rgba, int w, int h, double nowMs,
                                            Func<IReadOnlyList<Blob>, float[]>? classify = null)
         {
-            if (w != _size) { Reset(); _size = w; _diam = IconDiamFor(w); }
+            if (w != _size) { bool dead = Dead; Reset(); Dead = dead; _size = w; _diam = IconDiamFor(w); }
             _dtSec = _lastTickMs < 0 ? 1 / TunedFps : Math.Clamp((nowMs - _lastTickMs) / 1000, 0, 1);
             _lastTickMs = nowMs;
             _hasClassifier = classify != null;
@@ -163,7 +163,7 @@ namespace LoLProximityChat.Core.Services
             _scanStartMs = _lastTickMs = -1;
             _lastLockChangeMs = _lastClsRunMs = _respawnMs = double.NegativeInfinity;
             _wrongRuns = 0; _wrongLockTarget = null;
-            _wasDead = false;
+            Dead = _wasDead = false;
             _clsSmoothed = new(); _clsRaw = new();
             _stacked = false; _stackOffset = _stackPartner = _lastClean = null;
             _bystanders = new(); _bystanderBlobs = new();
