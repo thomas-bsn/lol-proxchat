@@ -30,6 +30,9 @@ namespace LoLProximityChat.Core.Services
         public  TrackingState State => _detector.State;
         // The Live API's isDead: while dead nothing is tracked, the respawn rescans from our fountain (#39)
         public  bool Dead { set => _detector.Dead = value; }
+        // Skin matching (#39): set once the team's icons are downloaded, null between games
+        private SkinAwareScorer? _skins;
+        public  SkinAwareScorer? Skins { set { _skins = value; _detector.IsTeammate = value == null ? null : value.IsTeammate; } }
         // Diagnostics: what the last tick saw
         public  string Debug { get; private set; } = "no capture yet";
 #if DEBUG
@@ -92,8 +95,13 @@ namespace LoLProximityChat.Core.Services
 
             var (pixels, w, h) = LockBitmap(bmp);
             bool hasClassifier = _session != null && _localClassIndex >= 0;
-            _detector.Process(pixels, w, h, Environment.TickCount64,
-                hasClassifier ? icons => icons.Select(b => ScoreBlob(pixels, w, h, b)).ToArray() : null);
+            long now = Environment.TickCount64;
+            var skins = _skins;
+            _detector.Process(pixels, w, h, now, hasClassifier ? icons =>
+            {
+                var scores = icons.Select(b => ScoreBlob(pixels, w, h, b)).ToArray();
+                return skins?.Rescore(pixels, w, h, icons, scores, now) ?? scores;
+            } : null);
             if (_detector.Seen) _seenAt = DateTime.UtcNow;
 
             Debug = $"region {_minimapX},{_minimapY} size {_minimapSize} · {_detector.Debug}" +
@@ -163,7 +171,7 @@ namespace LoLProximityChat.Core.Services
         }
 
         // ── Lock bitmap pixels ─────────────────────────────────────────────────
-        private static (byte[] pixels, int w, int h) LockBitmap(Bitmap bmp)
+        internal static (byte[] pixels, int w, int h) LockBitmap(Bitmap bmp)
         {
             int w   = bmp.Width, h = bmp.Height;
             var bd  = bmp.LockBits(new Rectangle(0, 0, w, h),

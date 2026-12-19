@@ -41,6 +41,14 @@ public class TrackingSimulationTests
         Assert.True(_d.Seen);
     }
 
+    [Fact]
+    public void An_icon_the_skin_match_calls_a_teammates_is_never_locked_on()
+    {
+        // Without the hook the scan takes the first ally (raster order, see below)
+        _d.IsTeammate = (x, y, _, _) => Math.Abs(x - 60) < 5 && Math.Abs(y - 60) < 5;
+        Near(PlayFor(2, _ => new MinimapScene().Ally(60, 60).Ally(180, 160)), 180, 160);
+    }
+
     // ── the camera rectangle picks ours (#39: which icon is ours) ──
     [Fact]
     public void The_camera_rectangle_moves_a_lock_from_a_teammate_to_the_icon_it_keeps_on_screen()

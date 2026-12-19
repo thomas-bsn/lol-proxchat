@@ -241,6 +241,14 @@ namespace LoLProximityChat.App.ViewModels
                     state.LocalPlayer?.RawChampionName ?? ""
                 ));
                 _trackerLoop.Start();
+
+                // skin matching (#39): downloads the team's minimap icons; until then (or without them) the model alone
+                if (state.LocalPlayer != null)
+                    Task.Run(async () =>
+                    {
+                        var skins = await SkinIcons.LoadTeamAsync(state.Players);
+                        if (_currentGameId == gameId) _tracker.Skins = skins;
+                    }).LogErrors("Skin icons");
             }
         }
 
@@ -322,6 +330,7 @@ namespace LoLProximityChat.App.ViewModels
             _localPlayerName = "";
             await _trackerLoop.StopAsync();
             StopRecording();
+            _tracker.Skins = null;
             _tracker.Reset();
             await EnsureConnectedAsync();
         }
@@ -351,6 +360,7 @@ namespace LoLProximityChat.App.ViewModels
             _modelLoaded = false;
             NotCustomGame = false;
             _sentPresence = null; // JoinGame made the room name our presence: say our Riot ID again
+            _tracker.Skins = null;
             _tracker.Reset();
             Dispatcher.UIThread.Post(RoomPlayers.Clear);
         }
