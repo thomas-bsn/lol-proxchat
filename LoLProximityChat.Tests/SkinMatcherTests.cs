@@ -105,6 +105,18 @@ public class SkinMatcherTests
     }
 
     [Fact]
+    public void Alone_on_our_team_the_scorer_still_vouches_for_our_icon()
+    {
+        // a 1v1 custom: the only ally icon to recover a wrong lock with is ours
+        var scorer = new SkinAwareScorer("zed", ["zed"], Team);
+        var f = Frame((Icon(1), 60, 60), (Icon(7), 260, 260));
+
+        var scores = scorer.Rescore(f, Size, Size, [At(60, 60), At(260, 260)], [0.13f, 0.3f], 0);
+
+        Assert.Equal(new[] { SkinAwareScorer.SelfRaw, 0.3f }, scores);
+    }
+
+    [Fact]
     public void Without_every_teammates_icon_the_scorer_keeps_the_model()
     {
         // Warwick's icon could not be had: his icon could pass for ours against the rest

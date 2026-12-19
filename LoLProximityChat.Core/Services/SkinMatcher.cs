@@ -222,7 +222,8 @@ namespace LoLProximityChat.Core.Services
         {
             _selfId = selfId;
             var have = sets.Where(s => s.Vecs.Length > 0).Select(s => s.Id).ToHashSet();
-            bool complete = teamIds.Count >= 2 && teamIds.Contains(selfId) && teamIds.Distinct().Count() == teamIds.Count
+            // alone on our team (a 1v1 custom) too: no teammate's icon can pass for ours then
+            bool complete = teamIds.Contains(selfId) && teamIds.Distinct().Count() == teamIds.Count
                             && teamIds.All(have.Contains);
             _sets = complete ? sets.Where(s => teamIds.Contains(s.Id)).ToList() : [];
         }
