@@ -303,4 +303,22 @@ public class TrackingSimulationTests
         Assert.True(_d.Seen);
         Assert.True(MinimapScene.ToPixel(pos!.Value).x is > 85 and < 95);
     }
+
+    // ── our icon merged with something else (#39, 18/12 capture: 03:24 mid minions, 23:58 / 27:36 base turrets) ──
+    [Fact]
+    public void Our_icon_touching_a_minion_line_is_still_found_and_locked()
+    {
+        MinimapScene Scene(int _)
+        {
+            var s = new MinimapScene().Ally(60, 60).Self(150, 150, trail: (-1, 0));
+            for (int k = 0; k < 6; k++) s.Disc(163 + 5 * k, 150, 2, MinimapScene.Teal); // touches our ring
+            return s;
+        }
+        Assert.Empty(MinimapDetector.FindIcons(Scene(0).Rgba, MinimapScene.Size, MinimapScene.Size, MinimapScene.IconDiam)
+            .Where(b => b.Cx > 120 && b.Width <= MinimapScene.IconDiam * 1.6f)); // the plain filter sees no icon there
+
+        var pos = PlayFor(2, Scene);
+        Assert.True(_d.Seen);
+        Near(pos, 150, 150);
+    }
 }

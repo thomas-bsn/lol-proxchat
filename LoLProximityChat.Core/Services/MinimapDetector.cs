@@ -829,7 +829,11 @@ namespace LoLProximityChat.Core.Services
             var icons = new List<Blob>();
             foreach (var b in blobs)
             {
-                if (!IsIconSized(b, minSz, maxSz)) continue;
+                if (!IsIconSized(b, minSz, maxSz))
+                {
+                    if (b.Teal && (b.Width > maxSz || b.Height > maxSz)) icons.AddRange(RingsInside(b, mask, w, h, iconDiam));
+                    continue;
+                }
                 var icon = b;
                 // Too filled for a bare ring: an icon all the same when a round ring runs round teal art (Gwen)
                 if (b.FillRatio > 0.40f)
@@ -844,6 +848,44 @@ namespace LoLProximityChat.Core.Services
                 icons.Add(icon);
             }
             return icons;
+        }
+
+        // The icon ring inside a teal blob too big for one icon: ours touching a turret marker or a minion line (#39, 18/12 capture: Zed merged with mid's minions at 03:24 and with base turrets at 23:58 / 27:36
+        // was not an icon at all, so the scan took a teammate). Not in tracking.ts, which follows such blobs only
+        // once locked (stackStep). An icon-sized circle whose ring band is mostly teal and whose centre is not.
+        internal const double MergedRingMin = 0.5, MergedCentreMax = 0.25;
+        private static List<Blob> RingsInside(Blob b, byte[] mask, int w, int h, int iconDiam)
+        {
+            if (b.Width > iconDiam * 3.2f || b.Height > iconDiam * 3.2f) return [];
+            double r = iconDiam * 0.55; // a dilated ring measures ~1.1 icon across
+            var found = new List<(double score, double ring, int x, int y)>();
+            for (int y = (int)(b.MinY + r * 0.8); y <= b.MaxY - r * 0.8; y++)
+            for (int x = (int)(b.MinX + r * 0.8); x <= b.MaxX - r * 0.8; x++)
+            {
+                if (!RingAtCompass(mask, w, h, x, y, r * 0.87)) continue; // cheap test first: CPU
+                var a = Annulus(mask, w, h, x, y, r);
+                if (a.RingTeal >= MergedRingMin && a.CenterTeal <= MergedCentreMax) found.Add((a.Score, a.RingTeal, x, y));
+            }
+            if (found.Count == 0) return [];
+            var best = found.MaxBy(f => f.score);
+            // two rings: teammates merged, which stackStep follows; only one icon with something that is not an icon here
+            if (found.Any(f => Dist(f.x, f.y, best.x, best.y) >= iconDiam * 0.5f)) return [];
+            // the merged blob's box, so what it merged with (a recall's glow) is not read as a movement path;
+            // the pixels of a ring alone (band 0.70r-1.05r)
+            return [b with { Cx = best.x, Cy = best.y, Pixels = (int)(best.ring * Math.PI * (1.05 * 1.05 - 0.70 * 0.70) * r * r) }];
+        }
+
+        // Teal at 6 of the 8 compass points at radius d, the centre not teal
+        private static bool RingAtCompass(byte[] mask, int w, int h, int cx, int cy, double d)
+        {
+            if (mask[cy * w + cx] == 1) return false;
+            int hits = 0;
+            for (int k = 0; k < 8; k++)
+            {
+                int x = cx + (int)Math.Round(d * Math.Cos(k * Math.PI / 4)), y = cy + (int)Math.Round(d * Math.Sin(k * Math.PI / 4));
+                if (x >= 0 && y >= 0 && x < w && y < h && mask[y * w + x] == 1) hits++;
+            }
+            return hits >= 6;
         }
 
         // tracking.ts isIconSized: icon-sized, roughly square, enough pixels, not too sparse
