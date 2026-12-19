@@ -38,7 +38,8 @@ namespace LoLProximityChat.Core.Services
                     return new SkinMatcher.TemplateSet(x.id, []);
                 }
             }));
-            var scorer = new SkinAwareScorer(team.First(x => x.p.IsLocalPlayer).id, team.Select(x => x.id).ToList(), sets);
+            var scorer = new SkinAwareScorer(team.First(x => x.p.IsLocalPlayer).id, team.Select(x => x.id).ToList(), sets,
+                enemies: players.Count - team.Count);
             Console.WriteLine($"[Skins] matching icons: {scorer.Matching}");
             return scorer;
         }

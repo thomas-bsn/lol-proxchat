@@ -108,12 +108,20 @@ public class SkinMatcherTests
     public void Alone_on_our_team_the_scorer_still_vouches_for_our_icon()
     {
         // a 1v1 custom: the only ally icon to recover a wrong lock with is ours
-        var scorer = new SkinAwareScorer("zed", ["zed"], Team);
+        var scorer = new SkinAwareScorer("zed", ["zed"], Team, enemies: 1);
         var f = Frame((Icon(1), 60, 60), (Icon(7), 260, 260));
 
         var scores = scorer.Rescore(f, Size, Size, [At(60, 60), At(260, 260)], [0.13f, 0.3f], 0);
 
         Assert.Equal(new[] { SkinAwareScorer.SelfRaw, 0.3f }, scores);
+    }
+
+    [Fact]
+    public void Alone_on_our_team_facing_a_full_side_the_scorer_keeps_the_model()
+    {
+        // 1 vs 4: more likely a roster the live API gave half of; any icon over the match floor would pass for ours
+        var scorer = new SkinAwareScorer("zed", ["zed"], Team, enemies: 4);
+        Assert.False(scorer.Matching);
     }
 
     [Fact]

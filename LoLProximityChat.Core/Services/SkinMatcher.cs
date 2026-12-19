@@ -218,12 +218,13 @@ namespace LoLProximityChat.Core.Services
         public bool Matching => _sets.Count > 0;
         public (int Self, int Teammate, int Unsure) Tally;
 
-        public SkinAwareScorer(string selfId, IReadOnlyList<string> teamIds, IReadOnlyList<SkinMatcher.TemplateSet> sets)
+        // enemies: players on the other side. Alone on our team, matching only in a genuine 1v1 (or alone): facing a
+        // bigger side the roster is more likely half-loaded, and with one template set any icon over the floor passes.
+        public SkinAwareScorer(string selfId, IReadOnlyList<string> teamIds, IReadOnlyList<SkinMatcher.TemplateSet> sets, int enemies = int.MaxValue)
         {
             _selfId = selfId;
             var have = sets.Where(s => s.Vecs.Length > 0).Select(s => s.Id).ToHashSet();
-            // alone on our team (a 1v1 custom) too: no teammate's icon can pass for ours then
-            bool complete = teamIds.Contains(selfId) && teamIds.Distinct().Count() == teamIds.Count
+            bool complete = (teamIds.Count >= 2 || enemies <= 1) && teamIds.Contains(selfId) && teamIds.Distinct().Count() == teamIds.Count
                             && teamIds.All(have.Contains);
             _sets = complete ? sets.Where(s => teamIds.Contains(s.Id)).ToList() : [];
         }
