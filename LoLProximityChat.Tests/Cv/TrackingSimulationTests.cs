@@ -359,4 +359,89 @@ public class TrackingSimulationTests
             if (pos is { } p) Assert.True(MinimapScene.ToPixel(p).x < 160, $"frame {i}: moved onto the teammate");
         }
     }
+
+    // ── every icon followed, ours a track identity (#39 "puis mieux") ──
+    // Real 2-player test (19/12, Release): stacked with the enemy player walking into a bush, one tracker sat about an
+    // icon off for minutes, sometimes frozen 8 s. Under a walking enemy icon the hold must walk with it, and when the
+    // enemy is gone the icon under it is ours, not the teammate standing where the stack began.
+    [Fact]
+    public void Walking_under_an_enemy_icon_then_it_vanishes_we_end_on_ours_not_a_neighbour()
+    {
+        PlayFor(2, _ => new MinimapScene().Ally(150, 180).Self(150, 150, trail: (-1, 0)));
+        for (int i = 0; i <= 6; i++) Play(new MinimapScene().Ally(150, 180).Self(150, 150).EnemyOnTop(180 - 5 * i, 150));
+        (float x, float y)? pos = null;
+        for (int i = 0; i < 40; i++) // 9 s walking right together, ours hidden under the enemy's icon
+        {
+            pos = Play(new MinimapScene().Ally(150, 180).Self(150 + i, 150).EnemyOnTop(150 + i, 150));
+            Assert.True(_d.Seen, $"frame {i}: given up");
+            Near(pos, 150 + i, 150, 6);
+        }
+        for (int i = 0; i < 10; i++) pos = Play(new MinimapScene().Ally(150, 180).Self(190 + i, 150)); // the enemy entered the bush
+        Assert.True(_d.Seen);
+        Near(pos, 199, 150);
+    }
+
+    // Walking through a teammate standing still: merged in the middle, we come out on the far side
+    [Fact]
+    public void Walking_through_a_teammate_we_come_out_on_the_far_side_with_the_lock()
+    {
+        const double y = 150, mate = 150;
+        PlayFor(2, _ => new MinimapScene().Ally(mate, y).Self(90, y, trail: (-1, 0)));
+        (float x, float y)? pos = null;
+        for (int i = 0; i <= 120; i++) // 4.5 px/s, 26 s, from 90 to 210
+        {
+            double x = 90 + i;
+            pos = Play(new MinimapScene().Ally(mate, y).Self(x, y)); // no movement path drawn
+            if (Math.Abs(x - mate) > 30) Near(pos, x, y, 4);
+        }
+        Near(pos, 210, y);
+    }
+
+    // A teammate walking glued beside us (a bot following us down a lane), locked first: once the skin match names
+    // ours (SkinAwareScorer: ours SelfRaw, a teammate's 0 and IsTeammate) the lock moves within a few seconds
+    [Fact]
+    public void A_wrong_lock_on_a_teammate_walking_beside_us_moves_to_ours_on_skin_evidence()
+    {
+        double k = 0; // the pair's walk so far, px
+        MinimapScene Scene(int _) { k += 0.5; return new MinimapScene().Ally(100 + k, 150).Ally(126 + k, 150); }
+        var pos = PlayFor(2, Scene);
+        Near(pos, 100 + k, 150, 4); // raster order: the scan takes the left one, the teammate
+        float[] Skins(IReadOnlyList<MinimapDetector.Blob> icons) => icons.Select(b => b.Cx > 113 + k ? 0.95f : 0f).ToArray();
+        _d.IsTeammate = (x, y, _, _) => x < 113 + k;
+        pos = PlayFor(4, Scene, Skins);
+        Near(pos, 126 + k, 150, 4);
+    }
+
+    // 19/12 2-player test: the wrong position outlived a death. Locked on the teammate beside us, we both die and
+    // respawn together in the fountain: the skin match names ours there and the lock is on it within seconds.
+    [Fact]
+    public void A_wrong_lock_does_not_survive_a_death_once_the_skin_match_names_ours()
+    {
+        Near(PlayFor(2, _ => new MinimapScene().Ally(100, 150).Ally(126, 150)), 100, 150, 4); // the teammate (raster order)
+        _d.Dead = true;
+        PlayFor(10, _ => new MinimapScene());
+        _d.Dead = false;
+        float[] Skins(IReadOnlyList<MinimapDetector.Blob> icons) => icons.Select(b => b.Cy < 240 ? 0.95f : 0f).ToArray();
+        _d.IsTeammate = (x, y, _, _) => y >= 240;
+        var pos = PlayFor(3, i => new MinimapScene().Ally(40 + i / 4.0, 255).Self(25, 230), Skins);
+        Assert.True(_d.Seen);
+        Near(pos, 25, 230);
+    }
+
+    // The other half: after walking under it, the enemy goes one way and we the other; the hold must not follow it
+    [Fact]
+    public void Walking_out_from_under_an_enemy_icon_the_lock_stays_with_us()
+    {
+        PlayFor(2, _ => new MinimapScene().Self(150, 150, trail: (-1, 0)));
+        for (int i = 0; i <= 6; i++) Play(new MinimapScene().Self(150, 150).EnemyOnTop(180 - 5 * i, 150));
+        for (int i = 0; i < 10; i++) Play(new MinimapScene().Self(150 + i, 150).EnemyOnTop(150 + i, 150));
+        (float x, float y)? pos = null;
+        for (int i = 1; i <= 20; i++) // apart at 2 px a frame each way (no movement path)
+        {
+            var s = new MinimapScene().Self(160 - 2 * i, 150);
+            pos = Play(2 * i < MinimapScene.IconDiam ? s.EnemyOnTop(160 + 2 * i, 150) : s.Enemy(160 + 2 * i, 150));
+        }
+        Assert.True(_d.Seen);
+        Near(pos, 120, 150);
+    }
 }

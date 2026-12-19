@@ -10,7 +10,8 @@ namespace LoLProximityChat.Core.Services
     // docs/plans/2026-06-03-cv-ring-annulus-detection.md, the camera rectangle's dwell to tell our icon from a
     // teammate's, prediction + jump radius + continuity while locked, merged icons followed as a pair, and the
     // classifier only as support (normalized, smoothed, re-acquisition), the wrong-lock evidence, an enemy icon
-    // drawn over ours (occlusionStep). Left out: RESET, visible enemies, the covered icon's centre correction.
+    // drawn over ours (occlusionStep). Left out: RESET, the covered icon's centre correction.
+    // Not in tracking.ts: every icon is followed (IconTracks) and ours is one track (OthersTracks, Follow).
     public sealed class MinimapDetector
     {
         public sealed record Blob(bool Teal, int Pixels, float Cx, float Cy, int MinX, int MaxX, int MinY, int MaxY, float FillRatio)
@@ -106,16 +107,18 @@ namespace LoLProximityChat.Core.Services
         private List<Blob> _occluderBlobs = new();
         private bool _occluded, _lastSeenPartlyCovered;
         private double _occludedSinceMs, _occluderLastSeenMs;
-        private (float x, float y) _occlusionAnchor;
-
-        // the other own-team icons beside ours on the last frame we saw it, followed frame to frame (Neighbours)
-        private List<(float x, float y)> _neighbours = new();
+        private (float x, float y) _occlusionAnchor, _occluderOffset;
+        private int _occluderTrackId;
 
         private sealed class Bystander { public float X, Y; public int Vouched; public double LastRunMs; }
         private List<Bystander> _bystanders = new();
         private List<Blob> _bystanderBlobs = new();
 
-        private readonly CameraDwell _dwell = new();
+        // every icon followed frame to frame; ours is the track _oursId (0: none)
+        private readonly IconTracks _tracks = new();
+        private readonly CameraDwell _dwell;
+        public MinimapDetector() => _dwell = new CameraDwell(_tracks);
+        private int _oursId;
 
         /// <summary>Skin matching (SkinAwareScorer.IsTeammate): (x, y, nowMs, scanning) → the icon is a teammate's.</summary>
         public Func<float, float, double, bool, bool>? IsTeammate;
@@ -152,7 +155,10 @@ namespace LoLProximityChat.Core.Services
             var mates = IsTeammate is { } isMate ? icons.Where(b => isMate(b.Cx, b.Cy, nowMs, State == TrackingState.Scanning)).ToList() : [];
             if (mates.Count > 0) icons = icons.Except(mates).ToList();
             var own = icons.Concat(_bystanderBlobs).Concat(mates).ToList();
-            _dwell.Update(own.Select(b => (b.Cx, b.Cy)).ToList(), CameraBox, nowMs, _dtSec * 1000, _diam);
+            _tracks.Update(own, _occluderBlobs, nowMs, _diam);
+            if (_tracks.Get(_oursId) is { Matched: true })
+                foreach (var t in _tracks.All) if (t.Teal && t.Matched && t.Id != _oursId) t.SeenWithOurs = true;
+            _dwell.Update(CameraBox, nowMs, _dtSec * 1000, _diam);
 
             if (classify != null && own.Count > 0 && nowMs - _lastClsRunMs >= ClassifierEveryMs)
             {
@@ -165,9 +171,11 @@ namespace LoLProximityChat.Core.Services
             float WhiteScore(Blob b) => WhitePixelScore(b, white, viewport, w, h);
             if (State == TrackingState.Scanning) HandleScanning(icons, WhiteScore, nowMs);
             else HandleLocked(icons, WhiteScore, nowMs);
+            if (State == TrackingState.Locked && _last is { } held) _tracks.Pin(_oursId, held.x, held.y, nowMs);
 
             Debug = $"{icons.Count} ally icon(s) · camera {(CameraBox != null ? "seen" : "not seen")}" +
                     (_stacked ? " · merged with a teammate" : "") +
+                    $" · {_tracks.All.Count(t => t.Matched)} tracked, ours #{_oursId}" +
                     (_holdStartMs > 0 ? $" · lost {(nowMs - _holdStartMs) / 1000:F1}s" : "") +
                     (_clsSmoothed.Count > 0 ? $" · best score {_clsSmoothed.Max(s => s.score):F2}" : "");
             return Position;
@@ -188,8 +196,9 @@ namespace LoLProximityChat.Core.Services
             _clsSmoothed = new(); _clsRaw = new();
             _stacked = false; _stackOffset = _stackPartner = _lastClean = null;
             _bystanders = new(); _bystanderBlobs = new();
-            ResetOcclusion(); _neighbours = new();
+            ResetOcclusion();
             _dwell.Reset();
+            _tracks.Reset(); _oursId = 0;
         }
 
         // Only a lock knows where the body is (his deathPosition)
@@ -215,8 +224,9 @@ namespace LoLProximityChat.Core.Services
             _wrongRuns = 0; _wrongLockTarget = null;
             _stacked = false;
             _bystanders = new(); _bystanderBlobs = new();
-            ResetOcclusion(); _neighbours = new();
+            ResetOcclusion();
             _dwell.Reset();
+            _oursId = 0;
         }
 
         private (float x, float y) ToGame(float px, float py)
@@ -315,10 +325,11 @@ namespace LoLProximityChat.Core.Services
             _holdStartMs = 0;
             _lostAt = null;
             _stacked = false;
-            ResetOcclusion(); _neighbours = new();
+            ResetOcclusion();
             _bystanders.Clear();
             _lastLockChangeMs = now;
             _wrongRuns = 0; _wrongLockTarget = null;
+            _oursId = _tracks.Of(b)?.Id ?? 0;
             Report(b.Cx, b.Cy, seen: true);
             Console.WriteLine($"[Tracker] LOCKED ({why}) pixel=({b.Cx:F0},{b.Cy:F0}) game=({Position!.Value.x:F0},{Position.Value.y:F0})");
         }
@@ -377,7 +388,7 @@ namespace LoLProximityChat.Core.Services
             // Phase 1: best icon within jump range; inside the near field continuity alone is enough
             Blob? phase1 = null; float best = float.NegativeInfinity;
             float maxSq = maxJump * maxJump, nearSq = NearField * NearField;
-            var mates = Neighbours(icons, last);
+            var mates = OthersTracks(icons);
             foreach (var b in icons)
             {
                 if (mates.Contains(b)) continue;
@@ -422,28 +433,19 @@ namespace LoLProximityChat.Core.Services
             }
 
             Follow(phase1, last, now);
-            _neighbours = icons.Where(b => b != phase1).Select(b => (b.Cx, b.Cy)).ToList();
         }
 
         // Deviation from tracking.ts, where an icon inside the near field is followed on continuity alone: an icon
-        // that carries on one of those beside ours on the last frame we saw it is that teammate, not ours (18/12
-        // capture, 25:58 - 26:14: ours vanished in a fight and the teammate beside it was taken). Each is followed
-        // a step at a time, half an icon, nearer to where it was than to where we were. Not one grown past an icon:
-        // ours may have merged into it.
-        private HashSet<Blob> Neighbours(List<Blob> icons, (float x, float y) last)
+        // carrying the track of one seen on screen with ours is that teammate, not ours (18/12 capture, 25:58 - 26:14:
+        // ours vanished in a fight and the teammate beside it was taken; a teammate we walked through came out where
+        // we were held). Not one grown past an icon: ours may have merged into it; not one the model names: the lock
+        // was wrong (25:51).
+        private HashSet<Blob> OthersTracks(List<Blob> icons)
         {
-            var mates = new HashSet<Blob>();
-            var kept = new List<(float x, float y)>();
-            float step = _diam * 0.5f, single = _diam * 1.2f;
-            foreach (var n in _neighbours)
-            {
-                if (NearestBlob(icons.Except(mates), n.x, n.y, step) is not { } b
-                    || Dist(b.Cx, b.Cy, n.x, n.y) >= Dist(b.Cx, b.Cy, last.x, last.y)) continue;
-                kept.Add((b.Cx, b.Cy));
-                if (b.Width <= single && b.Height <= single) mates.Add(b);
-            }
-            _neighbours = kept;
-            return mates;
+            float single = _diam * 1.2f;
+            return icons.Where(b => _tracks.Of(b) is { } t && t.Id != _oursId && t.SeenWithOurs && b.Width <= single && b.Height <= single
+                                    && ClsScore(b, _clsRaw) < FarReacquireMinRaw) // unless the model or the skin match names it
+                        .ToHashSet();
         }
 
         // tracking-helpers.ts reacquireThresholdAt + FAR_REACQUIRE_MIN_RAW: further than we could have travelled
@@ -465,7 +467,8 @@ namespace LoLProximityChat.Core.Services
             _velX = _velY = 0;
             _lockedTicks++;
             _stacked = false;
-            ResetOcclusion(); _neighbours = new();
+            ResetOcclusion();
+            _oursId = _tracks.Of(b)?.Id ?? 0;
             Report(b.Cx, b.Cy, seen: true);
             Console.WriteLine($"[Tracker] Re-acquired via {why} at pixel=({b.Cx:F0},{b.Cy:F0})");
         }
@@ -491,6 +494,8 @@ namespace LoLProximityChat.Core.Services
             _lockedTicks = 0;
             _holdStartMs = 0;
             _stacked = false;
+            // a blob carrying a teammate's track (two icons overlapping, read as one) does not make it ours
+            if (_tracks.Of(b) is { } t && !(t.SeenWithOurs && _tracks.Get(_oursId) != null)) _oursId = t.Id;
             Report(b.Cx, b.Cy, seen: true);
         }
 
@@ -548,9 +553,18 @@ namespace LoLProximityChat.Core.Services
                 _occluded = true;
                 _occludedSinceMs = _occluderLastSeenMs = now;
                 _occlusionAnchor = o;
+                // the enemy icon's track: walking together under it, the hold walks with it (19/12 2-player test)
+                var red = _tracks.All.Where(t => !t.Teal && t.Matched).MinBy(t => Dist(t.X, t.Y, o.x, o.y));
+                _occluderTrackId = red != null && Dist(red.X, red.Y, o.x, o.y) <= _diam ? red.Id : 0;
+                _occluderOffset = red != null ? (o.x - red.X, o.y - red.Y) : (0, 0);
                 Console.WriteLine("[Tracker] Own icon covered by an enemy icon, holding there until it reappears");
             }
             else if (now - _occludedSinceMs > MaxOccludedMs) return StopOccluded("the 10 s cap");
+            else if (_tracks.Get(_occluderTrackId) is { Matched: true } red)
+            {
+                _occlusionAnchor = (red.X + _occluderOffset.x, red.Y + _occluderOffset.y);
+                _occluderLastSeenMs = now;
+            }
             else if (FindOccluder(_occluderBlobs, _occlusionAnchor) != null) _occluderLastSeenMs = now;
             else if (now - _occluderLastSeenMs > OccluderGraceMs) return StopOccluded("no enemy icon left on the spot");
 
@@ -881,37 +895,29 @@ namespace LoLProximityChat.Core.Services
             private const double TrackTtlMs = 5_000, MinReadableShare = 0.5;
 
             public sealed record Reading(float X, float Y, double Dwell, double ReadableMs, double SeenMs);
-            private sealed class Track { public float X, Y; public double LastMs; public List<(double t, double dt, bool readable, bool inView)> Samples = new(); }
-            private List<Track> _tracks = new();
+            // on IconTracks' tracks (they used to be matched here, nearest first, each frame)
+            private readonly IconTracks _tracks;
+            public CameraDwell(IconTracks tracks) => _tracks = tracks;
 
-            public void Reset() => _tracks = new();
+            public void Reset() { foreach (var t in _tracks.All) t.Samples.Clear(); }
 
-            public void Update(List<(float x, float y)> icons, (int x0, int y0, int x1, int y1)? box, double now, double dtMs, int diam)
+            private double _now;
+            public void Update((int x0, int y0, int x1, int y1)? box, double now, double dtMs, int diam)
             {
-                var matched = new HashSet<Track>();
-                foreach (var (x, y) in icons)
+                _now = now;
+                double m = diam * 0.25;
+                foreach (var t in _tracks.All)
                 {
-                    Track? best = null; double bestD = double.PositiveInfinity;
-                    foreach (var t in _tracks)
+                    if (t.Teal && t.Matched)
                     {
-                        if (matched.Contains(t)) continue;
-                        // an icon walks about a third of its width a second
-                        double reach = Math.Max(4, diam * (1 + 0.3 * (now - t.LastMs) / 1000));
-                        double d = Dist(t.X, t.Y, x, y);
-                        if (d <= reach && d < bestD) { best = t; bestD = d; }
+                        bool inView = box is { } b && t.X >= b.x0 - m && t.X <= b.x1 + m && t.Y >= b.y0 - m && t.Y <= b.y1 + m;
+                        t.Samples.Add((now, Math.Min(dtMs, 500), box != null, inView));
                     }
-                    if (best == null) { best = new Track(); _tracks.Add(best); }
-                    matched.Add(best);
-                    best.X = x; best.Y = y; best.LastMs = now;
-                    double m = diam * 0.25;
-                    bool inView = box is { } b && x >= b.x0 - m && x <= b.x1 + m && y >= b.y0 - m && y <= b.y1 + m;
-                    best.Samples.Add((now, Math.Min(dtMs, 500), box != null, inView));
+                    t.Samples.RemoveAll(s => s.t <= now - WindowMs);
                 }
-                _tracks.RemoveAll(t => now - t.LastMs > TrackTtlMs);
-                foreach (var t in _tracks) t.Samples.RemoveAll(s => s.t <= now - WindowMs);
             }
 
-            public List<Reading> Readings() => _tracks.Select(t =>
+            public List<Reading> Readings() => _tracks.All.Where(t => t.Teal && t.Samples.Count > 0 && _now - t.LastSeenMs <= TrackTtlMs).Select(t =>
             {
                 double seen = t.Samples.Sum(s => s.dt), readable = t.Samples.Where(s => s.readable).Sum(s => s.dt);
                 double inView = t.Samples.Where(s => s.inView).Sum(s => s.dt);
