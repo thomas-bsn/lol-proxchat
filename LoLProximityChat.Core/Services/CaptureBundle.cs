@@ -49,12 +49,24 @@ namespace LoLProximityChat.Core.Services
 
         public static string SampleLine(CaptureSample s) => JsonSerializer.Serialize(s, Json);
 
-        // Players leave recording on: past maxBytes of zips in the folder, deletes the oldest. The newest always stays.
-        public static void CapFolder(string root, long maxBytes)
+        // Players leave recording on: past maxBytes of games in the folder, deletes the oldest. The newest always stays.
+        // A game is a zip, or a folder left unzipped by a crash mid-game; `recording` (the game in progress) is never touched.
+        public static void CapFolder(string root, long maxBytes, string? recording = null)
         {
+            var dir = new DirectoryInfo(root);
+            var skip = recording == null ? null : Path.GetFullPath(recording).TrimEnd(Path.DirectorySeparatorChar);
+            var zips = dir.GetFiles("*.zip").Select(f => ((FileSystemInfo)f, f.Length, f.LastWriteTimeUtc));
+            var folders = dir.GetDirectories().Where(d => Path.GetFullPath(d.FullName) != skip).Select(d =>
+            {
+                var files = d.GetFiles("*", SearchOption.AllDirectories);
+                return ((FileSystemInfo)d, files.Sum(f => f.Length), files.Select(f => f.LastWriteTimeUtc).DefaultIfEmpty(d.LastWriteTimeUtc).Max());
+            });
             long total = 0;
-            foreach (var zip in new DirectoryInfo(root).GetFiles("*.zip").OrderByDescending(f => f.LastWriteTimeUtc))
-                if ((total += zip.Length) > maxBytes && total != zip.Length) zip.Delete();
+            foreach (var (game, bytes, _) in zips.Concat(folders).OrderByDescending(g => g.Item3))
+                if ((total += bytes) > maxBytes && total != bytes)
+                {
+                    if (game is DirectoryInfo d) d.Delete(recursive: true); else game.Delete();
+                }
         }
     }
 

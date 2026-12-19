@@ -121,7 +121,7 @@ public class CaptureFolderCapTests
             Zip("huge_today.zip", 2000, 0);     // newest of all, over the cap alone: still kept
             Directory.CreateDirectory(Path.Combine(root, "TEST_recording"));   // a game being recorded: not a zip, untouched
 
-            CaptureBundle.CapFolder(root, maxBytes: 1000);
+            CaptureBundle.CapFolder(root, maxBytes: 1000, recording: Path.Combine(root, "TEST_recording"));
 
             Assert.Equal(["huge_today.zip"], Directory.GetFiles(root).Select(Path.GetFileName).ToArray());
             Assert.True(Directory.Exists(Path.Combine(root, "TEST_recording")));
@@ -130,6 +130,32 @@ public class CaptureFolderCapTests
             Zip("older.zip", 10, 5);
             CaptureBundle.CapFolder(root, maxBytes: 5000);
             Assert.Equal(3, Directory.GetFiles(root).Length);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+    [Fact]
+    public void Leftover_unzipped_games_count_and_go_too_but_never_the_one_being_recorded()
+    {
+        var root = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            void Game(string name, int bytes, int daysAgo)
+            {
+                var dir = Directory.CreateDirectory(Path.Combine(root, name, "minimap")).FullName;
+                var path = Path.Combine(dir, "00-01.0_periodic.png");
+                File.WriteAllBytes(path, new byte[bytes]);
+                File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-daysAgo));
+            }
+            Game("TEST_crashed", 600, 2);       // app crashed mid-game: never zipped
+            File.WriteAllBytes(Path.Combine(root, "TEST_new.zip"), new byte[600]);
+            File.SetLastWriteTimeUtc(Path.Combine(root, "TEST_new.zip"), DateTime.UtcNow.AddDays(-1));
+            Game("TEST_recording", 5000, 0);    // the game being recorded: never counted, never deleted
+
+            CaptureBundle.CapFolder(root, maxBytes: 1000, recording: Path.Combine(root, "TEST_recording"));
+
+            Assert.False(Directory.Exists(Path.Combine(root, "TEST_crashed")));
+            Assert.True(File.Exists(Path.Combine(root, "TEST_new.zip")));
+            Assert.True(Directory.Exists(Path.Combine(root, "TEST_recording")));
         }
         finally { Directory.Delete(root, recursive: true); }
     }

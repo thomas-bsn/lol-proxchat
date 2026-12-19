@@ -108,7 +108,7 @@ namespace LoLProximityChat.Core.Services
             var zip = Folder + ".zip";
             ZipFile.CreateFromDirectory(Folder, zip, CompressionLevel.Fastest, includeBaseDirectory: false);
             Directory.Delete(Folder, recursive: true);
-            try { CaptureBundle.CapFolder(Root, MaxFolderBytes); } catch (Exception e) { Console.WriteLine($"[Capture] cleanup failed: {e.Message}"); }
+            try { CaptureBundle.CapFolder(Root, MaxFolderBytes, recording: Folder); } catch (Exception e) { Console.WriteLine($"[Capture] cleanup failed: {e.Message}"); }
             Console.WriteLine($"[Capture] game saved as {zip}");
             return zip;
         }
