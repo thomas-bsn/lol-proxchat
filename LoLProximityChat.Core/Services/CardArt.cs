@@ -9,9 +9,12 @@ namespace LoLProximityChat.Core.Services
 
         // Played skin first, then the base skin (chromas have no loading art of their own).
         // Data Dragon's champion id is the rawChampionName suffix ("game_character_displayname_MonkeyKing").
-        public static IReadOnlyList<string> SplashUrls(string rawChampionName, int skinId)
+        // Without rawChampionName, the id is guessed from the displayed name ("Lee Sin" -> "LeeSin").
+        // shortcut: a guess misses names that differ from the id (Wukong, Kai'Sa, localized names); map them if it matters
+        public static IReadOnlyList<string> SplashUrls(string rawChampionName, int skinId, string championName = "")
         {
             var championId = rawChampionName[(rawChampionName.LastIndexOf('_') + 1)..];
+            if (championId == "") championId = new string(championName.Where(char.IsAsciiLetterOrDigit).ToArray());
             if (championId == "") return [];
             return skinId == 0
                 ? [$"{LoadingArt}{championId}_0.jpg"]

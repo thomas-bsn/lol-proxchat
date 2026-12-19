@@ -70,8 +70,8 @@ public class TestModeTests
         using var cts = new CancellationTokenSource();
         var run = TestMode.RunAsync(me, "Me", cts.Token);
 
-        var deadline = DateTime.UtcNow.AddSeconds(5);
-        while (Volatile.Read(ref FailingHub.Calls) < 2 && DateTime.UtcNow < deadline)
+        var clock = System.Diagnostics.Stopwatch.StartNew(); // not DateTime: the wall clock jumps under WSL
+        while (Volatile.Read(ref FailingHub.Calls) < 2 && clock.Elapsed < TimeSpan.FromSeconds(5))
             await Task.Delay(50);
 
         Assert.True(FailingHub.Calls >= 2, "the loop stopped after the first failure");

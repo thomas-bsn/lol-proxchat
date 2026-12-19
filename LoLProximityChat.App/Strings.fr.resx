@@ -16,6 +16,7 @@
   <data name="Talking" xml:space="preserve"><value>Parle</value></data>
   <data name="YourTeam" xml:space="preserve"><value>TON ÉQUIPE</value></data>
   <data name="EnemyTeam" xml:space="preserve"><value>ÉQUIPE ENNEMIE</value></data>
+  <data name="NotCustomGame" xml:space="preserve"><value>Pas une partie personnalisée : Rift Voice ne marche qu'en partie personnalisée.</value></data>
   <data name="Room" xml:space="preserve"><value>Salon {0}</value></data>
   <data name="TestModeTitle" xml:space="preserve"><value>Mode test</value></data>
   <data name="TestModeHint" xml:space="preserve"><value>Les amis en mode test t'entendent comme si vous étiez tous au milieu de la carte.</value></data>
@@ -109,4 +110,5 @@
   <data name="Talk" xml:space="preserve"><value>Parler</value></data>
   <data name="Key" xml:space="preserve"><value>Touche</value></data>
   <data name="Processing" xml:space="preserve"><value>Traitement</value></data>
+  <data name="RiotNotice" xml:space="preserve"><value>Rift Voice n'est pas approuvé par Riot Games et ne reflète pas les opinions de Riot Games ni de quiconque officiellement impliqué dans la production ou la gestion des propriétés de Riot Games. Riot Games et toutes les propriétés associées sont des marques commerciales ou des marques déposées de Riot Games, Inc.</value></data>
 </root>

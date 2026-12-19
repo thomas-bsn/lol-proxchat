@@ -58,8 +58,8 @@ public class SignalRClientTests
         await old.StartAsync();
         await told.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
-        // protocol 2: no SetChampion
-        await using var v2 = new HubConnectionBuilder().WithUrl($"{url}/proximity?v=2").Build();
+        // protocol 4: sends its voice to the whole room (#63)
+        await using var v2 = new HubConnectionBuilder().WithUrl($"{url}/proximity?v=4").Build();
         var toldV2 = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         v2.On("UpdateRequired", () => toldV2.TrySetResult());
         await v2.StartAsync();
@@ -107,5 +107,34 @@ public class SignalRClientTests
 
         Assert.Equal(1f, await aliceHearsBob.Task.WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.False(malloryLeft);
+    }
+
+    [Fact]
+    public async Task Each_player_is_told_who_hears_it()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddSignalR();
+        builder.Services.AddSingleton<RoomService>();
+        builder.Services.AddSingleton<ServerStats>();
+        builder.Services.AddSingleton<PresenceService>();
+        await using var app = builder.Build();
+        app.MapHub<ProximityHub>("/proximity");
+        await app.StartAsync();
+        var url = app.Urls.First();
+
+        await using var alice = new SignalRClient(url);
+        await using var bob   = new SignalRClient(url);
+        await alice.ConnectAsync();
+        await bob.ConnectAsync();
+        var heardBy = new TaskCompletionSource<List<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        alice.OnListenersUpdated += l => { if (l.Count > 0) heardBy.TrySetResult(l); };
+
+        await alice.JoinGameAsync("ROOM", "Alice");
+        await bob.JoinGameAsync("ROOM", "Bob");
+        await alice.UpdatePositionAsync(7400, 7400);
+        await bob.UpdatePositionAsync(7400, 7400);
+
+        Assert.Equal(["Bob"], await heardBy.Task.WaitAsync(TimeSpan.FromSeconds(5)));
     }
 }

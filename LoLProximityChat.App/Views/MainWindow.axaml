@@ -448,6 +448,9 @@
                         <TextBlock Grid.Column="1" Classes="secondary" Text="{l:Tr DiagnosticsHint}" VerticalAlignment="Center"/>
                         <Button Grid.Column="2" Content="{l:Tr Open}" Click="OnOpenDiagnostics"/>
                     </Grid>
+
+                    <!-- Riot's legal notice, required "readily visible to players" (docs/compliance.md, #55) -->
+                    <TextBlock Classes="secondary" FontSize="11" TextWrapping="Wrap" Text="{l:Tr RiotNotice}"/>
                 </StackPanel>
                 </ScrollViewer>
             </Border>

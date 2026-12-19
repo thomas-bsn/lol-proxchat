@@ -5,7 +5,7 @@ public class ChampionLabelsTests
     private static readonly Dictionary<int, string> Labels = new()
     {
         [0] = "Aatrox", [27] = "Dr_ Mundo", [55] = "Kai'Sa", [60] = "Lee Sin", [150] = "Wukong",
-        [70] = "Master Yi", [80] = "Nunu",
+        [70] = "Master Yi", [80] = "Nunu _ Willump",
     };
 
     [Theory]

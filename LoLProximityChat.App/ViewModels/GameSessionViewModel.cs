@@ -19,12 +19,15 @@ namespace LoLProximityChat.App.ViewModels
         private readonly WindowsAudio _audio; // mic + speakers, the app's: the room's voice plugs in while in a room
 
         private string _currentGameId = "";
+        private int _skinsGen; // bumped when a game ends: a late skin download from it is dropped
         private bool _joinedAtLoading;  // room joined on the loading screen, before League's live API answers
         private (string Id, string LocalName)? _lobbyRoom; // the custom lobby's room, joined once the game starts
         private bool _modelLoaded;
         private string _localPlayerName = "";
         public string LocalPlayerName => _localPlayerName;
         public string CurrentGameId => _currentGameId;
+        // In game, but the League client doesn't say it's a custom game: no room (#64)
+        public bool NotCustomGame { get; private set; }
         private bool _isConnected = false;
 
         // Other players in the room (test mode shows them as cards). UI thread only.
@@ -66,6 +69,9 @@ namespace LoLProximityChat.App.ViewModels
 
         // Diagnostic: last seen states
         private (float x, float y)? _lastPos;
+#if DEBUG
+        private CaptureRecorder? _recorder; // Debug builds: the game's minimap frames, for fixtures (#50)
+#endif
 
         public GameSessionViewModel(SignalRClient signalR, WindowsAudio audio)
         {
@@ -182,16 +188,20 @@ namespace LoLProximityChat.App.ViewModels
             await OnGameEndedAsync(); // hang up and leave the TEST room
         }
 
-        public async Task OnStateAsync(GameState state)
+        // isCustomGame: the League client's gameflow says so (unreachable = false)
+        public async Task OnStateAsync(GameState state, bool isCustomGame)
         {
             await EnsureConnectedAsync();
 
             // Usually joined on the loading screen already: then nothing to join
             var gameId = GameRoom.TryGetGameId(state.Players, state.LocalPlayerName);
+            NotCustomGame = GameRoom.RefusedNotCustom(gameId, _currentGameId, isCustomGame);
+            if (NotCustomGame) gameId = null; // customs only: never a room from the live API alone (Riot policy)
             if (gameId != null && gameId != _currentGameId)
                 await JoinRoomAsync(gameId, state.LocalPlayerName);
             if (gameId != null) _joinedAtLoading = false;
 
+            _tracker.Dead = state.LocalPlayer?.IsDead ?? false;
             if (_currentGameId != "" && state.LocalPlayer is { } me && me.IsDead != _sentDead)
             {
                 _sentDead = me.IsDead;
@@ -208,13 +218,23 @@ namespace LoLProximityChat.App.ViewModels
                     _sentChampion = sent;
             }
 
+#if DEBUG
+            _recorder?.OnState(state);
+#endif
             if (gameId != null && !_modelLoaded)
             {
                 _modelLoaded = true;
+                // taken before any await: the game id alone can't tell a rematch in the same lobby apart, this can
+                var gen = _skinsGen;
 
                 // League's window and settings are only known once the game runs
                 var (x, y, size) = AppConfig.Load().MinimapRegion();
                 _tracker.SetRegion(x, y, size);
+#if DEBUG
+                StopRecording();
+                try { _recorder = new CaptureRecorder(_tracker, gameId, state); }
+                catch (Exception e) { Console.WriteLine($"[Capture] not started: {e.Message}"); }
+#endif
 
                 // off the UI thread: the first load takes a while (the loop is stopped, nothing else uses the tracker)
                 await Task.Run(() => _tracker.LoadModel(
@@ -224,6 +244,14 @@ namespace LoLProximityChat.App.ViewModels
                     state.LocalPlayer?.RawChampionName ?? ""
                 ));
                 _trackerLoop.Start();
+
+                // skin matching (#39): downloads the team's minimap icons; until then (or without them) the model alone
+                if (state.LocalPlayer != null)
+                    Task.Run(async () =>
+                    {
+                        var skins = await SkinIcons.LoadTeamAsync(state.Players);
+                        if (Volatile.Read(ref _skinsGen) == gen) _tracker.Skins = skins;
+                    }).LogErrors("Skin icons");
             }
         }
 
@@ -284,6 +312,9 @@ namespace LoLProximityChat.App.ViewModels
                 sb.AppendLine(Loc.T("DiagTracker", Loc.T(_tracker.State == TrackingState.Locked ? "TrackerLocked" : "TrackerScanning"),
                     _lastPos is { } p ? $"{p.x:F0}, {p.y:F0}" : "—"));
                 sb.AppendLine("  " + _tracker.Debug);
+#if DEBUG
+                sb.AppendLine("  captures: " + (_recorder?.Folder ?? CaptureRecorder.Root));
+#endif
                 var heard = _voice.ConnectedPeers.ToList();
                 sb.AppendLine(Loc.T("DiagRiftVoice", heard.Count == 0 ? "—" : string.Join(", ", heard)));
                 return sb.ToString().TrimEnd();
@@ -301,13 +332,27 @@ namespace LoLProximityChat.App.ViewModels
             _modelLoaded = false;
             _localPlayerName = "";
             await _trackerLoop.StopAsync();
+            StopRecording();
+            Interlocked.Increment(ref _skinsGen);
+            _tracker.Skins = null;
             _tracker.Reset();
             await EnsureConnectedAsync();
+        }
+
+        // Debug builds: zips the game's captures off the UI thread (tracker loop stopped first)
+        private void StopRecording()
+        {
+#if DEBUG
+            var recorder = _recorder;
+            _recorder = null;
+            if (recorder != null) Task.Run(recorder.Finish).LogErrors("Capture zip");
+#endif
         }
 
         public async Task OnGameEndedAsync()
         {
             await _trackerLoop.StopAsync(); // no position sent after leaving
+            StopRecording();
             StopVoice();
 
             if (_currentGameId != "")
@@ -317,7 +362,10 @@ namespace LoLProximityChat.App.ViewModels
             _localPlayerName = "";
             _joinedAtLoading = false;
             _modelLoaded = false;
+            NotCustomGame = false;
             _sentPresence = null; // JoinGame made the room name our presence: say our Riot ID again
+            Interlocked.Increment(ref _skinsGen);
+            _tracker.Skins = null;
             _tracker.Reset();
             Dispatcher.UIThread.Post(RoomPlayers.Clear);
         }
@@ -325,6 +373,10 @@ namespace LoLProximityChat.App.ViewModels
         public async ValueTask DisposeAsync()
         {
             await _trackerLoop.StopAsync();
+#if DEBUG
+            try { _recorder?.Finish(); } catch (Exception e) { Console.WriteLine($"[Capture] zip failed: {e.Message}"); } // closing mid-game: zip before exiting
+            _recorder = null;
+#endif
             StopVoice();
             _tracker.Dispose();
             await _signalR.DisposeAsync();

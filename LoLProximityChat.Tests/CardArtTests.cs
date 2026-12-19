@@ -47,6 +47,17 @@ public class CardArtTests
     }
 
     [Fact]
+    public void Without_the_raw_name_the_displayed_name_gives_the_id()
+    {
+        Assert.Equal(
+            ["https://ddragon.leagueoflegends.com/cdn/img/champion/loading/Aatrox_0.jpg"],
+            CardArt.SplashUrls("", 0, "Aatrox"));
+        Assert.Equal(
+            ["https://ddragon.leagueoflegends.com/cdn/img/champion/loading/LeeSin_0.jpg"],
+            CardArt.SplashUrls("", 0, "Lee Sin"));
+    }
+
+    [Fact]
     public void Unknown_champion_has_no_splash_url()
     {
         Assert.Empty(CardArt.SplashUrls("", 3));
