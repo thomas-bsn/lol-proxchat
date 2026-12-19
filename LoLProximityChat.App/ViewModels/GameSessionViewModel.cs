@@ -19,6 +19,7 @@ namespace LoLProximityChat.App.ViewModels
         private readonly WindowsAudio _audio; // mic + speakers, the app's: the room's voice plugs in while in a room
 
         private string _currentGameId = "";
+        private int _skinsGen; // bumped when a game ends: a late skin download from it is dropped
         private bool _joinedAtLoading;  // room joined on the loading screen, before League's live API answers
         private (string Id, string LocalName)? _lobbyRoom; // the custom lobby's room, joined once the game starts
         private bool _modelLoaded;
@@ -223,6 +224,8 @@ namespace LoLProximityChat.App.ViewModels
             if (gameId != null && !_modelLoaded)
             {
                 _modelLoaded = true;
+                // taken before any await: the game id alone can't tell a rematch in the same lobby apart, this can
+                var gen = _skinsGen;
 
                 // League's window and settings are only known once the game runs
                 var (x, y, size) = AppConfig.Load().MinimapRegion();
@@ -247,7 +250,7 @@ namespace LoLProximityChat.App.ViewModels
                     Task.Run(async () =>
                     {
                         var skins = await SkinIcons.LoadTeamAsync(state.Players);
-                        if (_currentGameId == gameId) _tracker.Skins = skins;
+                        if (Volatile.Read(ref _skinsGen) == gen) _tracker.Skins = skins;
                     }).LogErrors("Skin icons");
             }
         }
@@ -330,6 +333,7 @@ namespace LoLProximityChat.App.ViewModels
             _localPlayerName = "";
             await _trackerLoop.StopAsync();
             StopRecording();
+            Interlocked.Increment(ref _skinsGen);
             _tracker.Skins = null;
             _tracker.Reset();
             await EnsureConnectedAsync();
@@ -360,6 +364,7 @@ namespace LoLProximityChat.App.ViewModels
             _modelLoaded = false;
             NotCustomGame = false;
             _sentPresence = null; // JoinGame made the room name our presence: say our Riot ID again
+            Interlocked.Increment(ref _skinsGen);
             _tracker.Skins = null;
             _tracker.Reset();
             Dispatcher.UIThread.Post(RoomPlayers.Clear);
