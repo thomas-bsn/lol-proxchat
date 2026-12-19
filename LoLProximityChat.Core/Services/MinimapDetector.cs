@@ -494,8 +494,13 @@ namespace LoLProximityChat.Core.Services
             _lockedTicks = 0;
             _holdStartMs = 0;
             _stacked = false;
-            // a blob carrying a teammate's track (two icons overlapping, read as one) does not make it ours
-            if (_tracks.Of(b) is { } t && !(t.SeenWithOurs && _tracks.Get(_oursId) != null)) _oursId = t.Id;
+            // a blob carrying a teammate's track (two icons overlapping, read as one) does not make it ours, unless the
+            // model or the skin match names it: then the flag was wrong (set during a wrong lock) and the track is ours
+            if (_tracks.Of(b) is { } t && (!t.SeenWithOurs || _tracks.Get(_oursId) == null || ClsScore(b, _clsRaw) >= FarReacquireMinRaw))
+            {
+                _oursId = t.Id;
+                t.SeenWithOurs = false;
+            }
             Report(b.Cx, b.Cy, seen: true);
         }
 

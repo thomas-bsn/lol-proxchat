@@ -444,4 +444,21 @@ public class TrackingSimulationTests
         Assert.True(_d.Seen);
         Near(pos, 120, 150);
     }
+    // Review of #39: the model moved a wrong lock onto ours, but the lock kept the teammate's track as "ours" and
+    // our icon flagged as someone else's; once the model went quiet it was let go, and the rescan took the teammate.
+    [Fact]
+    public void Once_the_model_has_moved_a_wrong_lock_to_ours_it_stays_on_it_when_the_model_goes_quiet()
+    {
+        MinimapScene Scene(int _) => new MinimapScene().Ally(100, 150).Ally(126, 150); // standing side by side
+        Near(PlayFor(2, Scene), 100, 150, 4); // raster order: the teammate
+        float[] Ours(IReadOnlyList<MinimapDetector.Blob> icons) => icons.Select(b => b.Cx > 113 ? 0.4f : 0f).ToArray();
+        Near(PlayFor(5, Scene, Ours), 126, 150, 4);
+        float[] Quiet(IReadOnlyList<MinimapDetector.Blob> icons) => new float[icons.Count];
+        for (int i = 0; i < 36; i++) // 8 s
+        {
+            var pos = Play(Scene(i), Quiet);
+            Assert.True(_d.Seen, $"frame {i}: lost");
+            Near(pos, 126, 150, 4);
+        }
+    }
 }
