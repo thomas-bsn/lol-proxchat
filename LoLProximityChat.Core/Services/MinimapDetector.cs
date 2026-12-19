@@ -330,6 +330,8 @@ namespace LoLProximityChat.Core.Services
             _lastLockChangeMs = now;
             _wrongRuns = 0; _wrongLockTarget = null;
             _oursId = _tracks.Of(b)?.Id ?? 0;
+            // a fresh lock after a scan: who was "seen with ours" was relative to an ours given up (maybe a wrong one)
+            foreach (var t in _tracks.All) t.SeenWithOurs = false;
             Report(b.Cx, b.Cy, seen: true);
             Console.WriteLine($"[Tracker] LOCKED ({why}) pixel=({b.Cx:F0},{b.Cy:F0}) game=({Position!.Value.x:F0},{Position.Value.y:F0})");
         }
@@ -444,9 +446,12 @@ namespace LoLProximityChat.Core.Services
         {
             float single = _diam * 1.2f;
             return icons.Where(b => _tracks.Of(b) is { } t && t.Id != _oursId && t.SeenWithOurs && b.Width <= single && b.Height <= single
-                                    && ClsScore(b, _clsRaw) < FarReacquireMinRaw) // unless the model or the skin match names it
+                                    && !NamedByModel(b)) // unless the model or the skin match names it
                         .ToHashSet();
         }
+
+        // Not our movement path: on game1 it vouched for teammates our path passed in fights (+25 s wrong)
+        private bool NamedByModel(Blob b) => ClsScore(b, _clsRaw) >= FarReacquireMinRaw;
 
         // tracking-helpers.ts reacquireThresholdAt + FAR_REACQUIRE_MIN_RAW: further than we could have travelled
         // (and outside a base) needs the model all but certain, and its raw output to say something too
@@ -496,7 +501,7 @@ namespace LoLProximityChat.Core.Services
             _stacked = false;
             // a blob carrying a teammate's track (two icons overlapping, read as one) does not make it ours, unless the
             // model or the skin match names it: then the flag was wrong (set during a wrong lock) and the track is ours
-            if (_tracks.Of(b) is { } t && (!t.SeenWithOurs || _tracks.Get(_oursId) == null || ClsScore(b, _clsRaw) >= FarReacquireMinRaw))
+            if (_tracks.Of(b) is { } t && (!t.SeenWithOurs || _tracks.Get(_oursId) == null || NamedByModel(b)))
             {
                 _oursId = t.Id;
                 t.SeenWithOurs = false;
