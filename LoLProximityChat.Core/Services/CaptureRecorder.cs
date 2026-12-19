@@ -1,4 +1,3 @@
-#if DEBUG
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO.Compression;
@@ -7,13 +6,14 @@ using LoLProximityChat.Core.Models;
 
 namespace LoLProximityChat.Core.Services
 {
-    // Debug builds only: saves the minimap frames the tracker captures during a game, with what it made of them and
+    // Settings > Record the minimap (on by default in Debug builds): saves the minimap frames the tracker captures during a game, with what it made of them and
     // what the live API said, to build test fixtures and measure the tracker and the classifier (#50, #39, #52).
     // Folder %LocalAppData%\RiftVoice\captures\<room>_<start>\, zipped next to it at game end (layout: CaptureBundle).
     public sealed class CaptureRecorder
     {
         public static readonly TimeSpan Every = TimeSpan.FromSeconds(1); // and at every tracker state change
         public const long MaxBytes = 500L * 1024 * 1024;                 // per game: saving stops past it
+        public const long MaxFolderBytes = 2048L * 1024 * 1024;          // all games: the oldest zips go past it
         public static readonly string Root = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RiftVoice", "captures");
 
@@ -108,9 +108,9 @@ namespace LoLProximityChat.Core.Services
             var zip = Folder + ".zip";
             ZipFile.CreateFromDirectory(Folder, zip, CompressionLevel.Fastest, includeBaseDirectory: false);
             Directory.Delete(Folder, recursive: true);
+            try { CaptureBundle.CapFolder(Root, MaxFolderBytes); } catch (Exception e) { Console.WriteLine($"[Capture] cleanup failed: {e.Message}"); }
             Console.WriteLine($"[Capture] game saved as {zip}");
             return zip;
         }
     }
 }
-#endif

@@ -40,6 +40,23 @@ namespace LoLProximityChat.App.ViewModels
             Loc.SetLanguage(config.Language);
         }
 
+        // Settings > Record the minimap: read when a game starts (#39)
+        [ObservableProperty] private bool _recordCaptures = AppConfig.Load().RecordCaptures;
+
+        partial void OnRecordCapturesChanged(bool value)
+        {
+            var config = AppConfig.Load();
+            config.RecordCaptures = value;
+            config.Save();
+        }
+
+        [RelayCommand]
+        private void OpenCaptures()
+        {
+            System.IO.Directory.CreateDirectory(CaptureRecorder.Root);
+            System.Diagnostics.Process.Start("explorer.exe", $"\"{CaptureRecorder.Root}\"");
+        }
+
         [ObservableProperty] private string _serverUrl = AppConfig.Load().ServerUrl;
         public bool CanChangeServer => AppConfig.DevBuild;
         private string _serverStatusKey = "";

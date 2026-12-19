@@ -35,13 +35,11 @@ namespace LoLProximityChat.Core.Services
         public  SkinAwareScorer? Skins { set { _skins = value; _detector.IsTeammate = value == null ? null : value.IsTeammate; } }
         // Diagnostics: what the last tick saw
         public  string Debug { get; private set; } = "no capture yet";
-#if DEBUG
-        // Debug builds: every captured frame and what the tracker made of it, for CaptureRecorder (#50)
+        // Every captured frame and what the tracker made of it, for CaptureRecorder (#50)
         public  Action<Bitmap, (float x, float y)?>? FrameCaptured;
         public  (int X, int Y, int Size) Region => (_minimapX, _minimapY, _minimapSize);
         public  (float x, float y)? LastPixel => _detector.LastPixel;
         public  Dictionary<string, float> Scores => _detector.Scores;
-#endif
         private DateTime _seenAt = DateTime.MinValue; // last time the icon was really found, not extrapolated
         // Adapted from LoLProxChat (server/src/volumes.ts, commit 3d6c76b): past 2 s without seeing the icon, send nothing
         // rather than a guess, so nobody hears this player where they no longer are (#54)
@@ -110,9 +108,7 @@ namespace LoLProximityChat.Core.Services
             if (Models.AppConfig.DevBuild && State == TrackingState.Scanning && ++_devSaveTick % 20 == 0)
                 try { Directory.CreateDirectory(Path.GetDirectoryName(DebugCapturePath)!); bmp.Save(DebugCapturePath, System.Drawing.Imaging.ImageFormat.Png); } catch (Exception) { }
 
-#if DEBUG
             FrameCaptured?.Invoke(bmp, SeenRecently());
-#endif
             return SeenRecently();
         }
 

@@ -28,6 +28,8 @@ The port and password come from `LeagueClientUx.exe`'s command line (`--app-port
 - Copies the window's image with `PrintWindow(hwnd, hdc, PW_RENDERFULLCONTENT)`, the Win32 call screenshot tools use, then keeps only the minimap square and drops the rest. When the window is not found it falls back to `Graphics.CopyFromScreen` (a `BitBlt` of the screen) on the minimap square only.
 - Finds your champion's icon in that image with color blobs and LoLProxChat's ONNX champion classifier, on your PC. Only the resulting map position (two numbers, in game units) leaves the machine.
 
+**Optional minimap recording** (`Core/Services/CaptureRecorder.cs`), off by default, *Settings > Record the minimap for debugging*: during each game, saves the minimap squares above (about one a second, at most 500 MB) with what the tracker made of them and the Live Client Data state, zipped at game end in `%LocalAppData%\RiftVoice\captures`. At most 2 GB of zips are kept, the oldest go. These files stay on your PC: nothing is uploaded. Players send them by hand to help debug the tracker.
+
 No video frame of the game's render path is hooked: the capture asks Windows for the window's pixels, like OBS or the Snipping Tool.
 
 **Global keys** (`LoLProximityChat.Core/Audio/GlobalInput.cs`, ported from LoLProxChat's `global_keys.rs`): user-mode `WH_KEYBOARD_LL` and `WH_MOUSE_LL` hooks so push-to-talk, mute and deafen work while League has focus, the same mechanism Discord and OBS use. The hooks run in Rift Voice's own process, only observe, and pass every key and click on (`CallNextHookEx`). Rift Voice sends **no synthetic input** at all (no `SendInput`, unlike LoLProxChat's Caps Lock fix).

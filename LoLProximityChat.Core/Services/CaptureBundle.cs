@@ -13,7 +13,7 @@ namespace LoLProximityChat.Core.Services
         string State, float[]? Pixel, float[]? GamePos, Dictionary<string, float> Scores, string Debug,
         string Champion, string RawChampion, int Skin, string Team, bool Dead);
 
-    // Debug builds: the Windows-free half of CaptureRecorder (#50, #39, #52). Layout ported from LoLProxChat's per-game
+    // The Windows-free half of CaptureRecorder (#50, #39, #52). Layout ported from LoLProxChat's per-game
     // debug bundle (src/services/debug-bundle.ts, commit f78993a): minimap/<elapsed>_<tag>.png plus lolproxchat.log,
     // so its scripts/make-game-fixtures.py reads our zips as they are. samples.jsonl and roster.json are ours.
     public static class CaptureBundle
@@ -48,6 +48,14 @@ namespace LoLProximityChat.Core.Services
         }
 
         public static string SampleLine(CaptureSample s) => JsonSerializer.Serialize(s, Json);
+
+        // Players leave recording on: past maxBytes of zips in the folder, deletes the oldest. The newest always stays.
+        public static void CapFolder(string root, long maxBytes)
+        {
+            long total = 0;
+            foreach (var zip in new DirectoryInfo(root).GetFiles("*.zip").OrderByDescending(f => f.LastWriteTimeUtc))
+                if ((total += zip.Length) > maxBytes && total != zip.Length) zip.Delete();
+        }
     }
 
     // When to save a frame: every `every`, at once when the tracker's state changes, never past `maxBytes` on disk
