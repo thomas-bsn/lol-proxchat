@@ -28,6 +28,10 @@ public class CaptureReplayTests
             .ToDictionary(kv => int.Parse(kv.Key), kv => kv.Value);
         using var session = new InferenceSession(Path.Combine(models, "champion_classifier.onnx"));
         bool noModel = Environment.GetEnvironmentVariable("RIFTVOICE_NO_MODEL") == "1";
+        // RIFTVOICE_LIVE_RATE=1: each frame is also fed every 220 ms after the previous one (TrackerLoop's rate), so the
+        // 500 ms classifier and the timers tick as live; the pictures are still the recorder's ~1 a second
+        bool liveRate = Environment.GetEnvironmentVariable("RIFTVOICE_LIVE_RATE") == "1";
+        double fedAt = -1;
         // RIFTVOICE_TEAM=1: teammates from roster.json, for team suppression
         List<int>? team = null;
         if (Environment.GetEnvironmentVariable("RIFTVOICE_TEAM") == "1")
@@ -86,6 +90,8 @@ public class CaptureReplayTests
                     return r;
                 };
                 d.Dead = s.GetProperty("dead").GetBoolean(); // as GameSessionViewModel passes the Live API's isDead
+                if (liveRate && fedAt >= 0) for (double tl = fedAt + 220; tl < t; tl += 220) d.Process(rgba, w, h, tl, classify);
+                fedAt = t;
                 var watch = Stopwatch.StartNew();
                 d.Process(rgba, w, h, t, classify);
                 double ms = watch.Elapsed.TotalMilliseconds;
