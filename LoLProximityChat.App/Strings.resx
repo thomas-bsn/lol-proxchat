@@ -41,6 +41,10 @@
   <data name="Diagnostics" xml:space="preserve"><value>Diagnostics</value></data>
   <data name="DiagnosticsHint" xml:space="preserve"><value>Live connection details</value></data>
   <data name="Open" xml:space="preserve"><value>Open</value></data>
+  <data name="Captures" xml:space="preserve"><value>Captures</value></data>
+  <data name="RecordCaptures" xml:space="preserve"><value>Record the minimap for debugging</value></data>
+  <data name="RecordCapturesHint" xml:space="preserve"><value>Saved on this PC only, nothing is sent. Takes effect at the next game.</value></data>
+  <data name="OpenFolder" xml:space="preserve"><value>Open folder</value></data>
   <data name="MinimapManual" xml:space="preserve"><value>Calibrated by hand</value></data>
   <data name="MinimapFromLeague" xml:space="preserve"><value>From League: {0}</value></data>
   <data name="MinimapNotFound" xml:space="preserve"><value>League settings not found, using {0}</value></data>

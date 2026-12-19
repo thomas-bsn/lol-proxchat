@@ -13,7 +13,7 @@ namespace LoLProximityChat.Core.Services
         string State, float[]? Pixel, float[]? GamePos, Dictionary<string, float> Scores, string Debug,
         string Champion, string RawChampion, int Skin, string Team, bool Dead);
 
-    // Debug builds: the Windows-free half of CaptureRecorder (#50, #39, #52). Layout ported from LoLProxChat's per-game
+    // The Windows-free half of CaptureRecorder (#50, #39, #52). Layout ported from LoLProxChat's per-game
     // debug bundle (src/services/debug-bundle.ts, commit f78993a): minimap/<elapsed>_<tag>.png plus lolproxchat.log,
     // so its scripts/make-game-fixtures.py reads our zips as they are. samples.jsonl and roster.json are ours.
     public static class CaptureBundle
@@ -48,6 +48,26 @@ namespace LoLProximityChat.Core.Services
         }
 
         public static string SampleLine(CaptureSample s) => JsonSerializer.Serialize(s, Json);
+
+        // Players leave recording on: past maxBytes of games in the folder, deletes the oldest. The newest always stays.
+        // A game is a zip, or a folder left unzipped by a crash mid-game; `recording` (the game in progress) is never touched.
+        public static void CapFolder(string root, long maxBytes, string? recording = null)
+        {
+            var dir = new DirectoryInfo(root);
+            var skip = recording == null ? null : Path.GetFullPath(recording).TrimEnd(Path.DirectorySeparatorChar);
+            var zips = dir.GetFiles("*.zip").Select(f => ((FileSystemInfo)f, f.Length, f.LastWriteTimeUtc));
+            var folders = dir.GetDirectories().Where(d => Path.GetFullPath(d.FullName) != skip).Select(d =>
+            {
+                var files = d.GetFiles("*", SearchOption.AllDirectories);
+                return ((FileSystemInfo)d, files.Sum(f => f.Length), files.Select(f => f.LastWriteTimeUtc).DefaultIfEmpty(d.LastWriteTimeUtc).Max());
+            });
+            long total = 0;
+            foreach (var (game, bytes, _) in zips.Concat(folders).OrderByDescending(g => g.Item3))
+                if ((total += bytes) > maxBytes && total != bytes)
+                {
+                    if (game is DirectoryInfo d) d.Delete(recursive: true); else game.Delete();
+                }
+        }
     }
 
     // When to save a frame: every `every`, at once when the tracker's state changes, never past `maxBytes` on disk

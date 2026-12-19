@@ -60,7 +60,7 @@ public class CaptureReplayTests
                     return SkinMatcher.IconTemplates(px, iw, ih);
                 }).ToArray());
             }).ToList();
-            skins = new SkinAwareScorer(mates.First(x => x.p.GetProperty("IsLocalPlayer").GetBoolean()).id, mates.Select(x => x.id).ToList(), sets);
+            skins = new SkinAwareScorer(mates.First(x => x.p.GetProperty("IsLocalPlayer").GetBoolean()).id, mates.Select(x => x.id).ToList(), sets, enemies: roster.Count - mates.Count);
         }
 
         var samples = File.ReadLines(Path.Combine(Folder!, "samples.jsonl")).Select(l => JsonDocument.Parse(l).RootElement).ToList();

@@ -449,6 +449,14 @@
                         <Button Grid.Column="2" Content="{l:Tr Open}" Click="OnOpenDiagnostics"/>
                     </Grid>
 
+                    <Grid ColumnDefinitions="140,*,Auto" RowDefinitions="Auto,Auto" DataContext="{Binding Settings}" x:DataType="vm:SettingsViewModel">
+                        <TextBlock Text="{l:Tr Captures}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <CheckBox Grid.Column="1" Content="{l:Tr RecordCaptures}" IsChecked="{Binding RecordCaptures}"/>
+                        <Button Grid.Column="2" Content="{l:Tr OpenFolder}" Command="{Binding OpenCapturesCommand}"/>
+                        <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Classes="secondary" FontSize="12"
+                                   TextWrapping="Wrap" Text="{l:Tr RecordCapturesHint}" Margin="0,4,0,0"/>
+                    </Grid>
+
                     <!-- Riot's legal notice, required "readily visible to players" (docs/compliance.md, #55) -->
                     <TextBlock Classes="secondary" FontSize="11" TextWrapping="Wrap" Text="{l:Tr RiotNotice}"/>
                 </StackPanel>
