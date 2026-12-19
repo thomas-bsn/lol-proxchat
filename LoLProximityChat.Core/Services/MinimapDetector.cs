@@ -49,6 +49,7 @@ namespace LoLProximityChat.Core.Services
         // noise became a sure 1.0 whenever ours was hidden (05:17 jump to the fountain).
         private const float NormalizeFloor = 0.03f;
         private const int BystanderVouchRuns = 3;
+        private const double SplitSettleMs = 2000;
 
         private int _size, _diam;
         public TrackingState State { get; private set; } = TrackingState.Scanning;
@@ -450,8 +451,17 @@ namespace LoLProximityChat.Core.Services
                         .ToHashSet();
         }
 
-        // Not our movement path: on game1 it vouched for teammates our path passed in fights (+25 s wrong)
-        private bool NamedByModel(Blob b) => ClsScore(b, _clsRaw) >= FarReacquireMinRaw;
+        // Not our movement path: on game1 it vouched for teammates our path passed in fights (+25 s wrong).
+        // An icon back beside us for under 2 s (a merge that split: the tracks may have swapped ids) needs less: the
+        // model's best icon, over its noise floor.
+        private bool NamedByModel(Blob b)
+        {
+            float raw = ClsScore(b, _clsRaw);
+            if (raw >= FarReacquireMinRaw) return true;
+            bool split = _tracks.Of(b) is { } t && _lastTickMs - t.RunStartMs < SplitSettleMs
+                         && _last is { } l && Dist(b.Cx, b.Cy, l.x, l.y) <= _diam * 2;
+            return split && raw >= NormalizeFloor && ClsScore(b, _clsSmoothed) >= 0.5f;
+        }
 
         // tracking-helpers.ts reacquireThresholdAt + FAR_REACQUIRE_MIN_RAW: further than we could have travelled
         // (and outside a base) needs the model all but certain, and its raw output to say something too

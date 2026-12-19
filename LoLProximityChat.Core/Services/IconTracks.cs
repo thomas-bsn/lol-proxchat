@@ -14,8 +14,10 @@ namespace LoLProximityChat.Core.Services
             public bool Teal;
             public float X, Y, Vx, Vy;     // region pixels, pixels per second
             public double LastSeenMs;
+            public double RunStartMs;      // first frame of the current unbroken run of sightings
             public int Hits;               // frames matched
             public bool Matched;           // matched on the last Update
+            public bool WasMatched;        // ... and on the one before
             public bool SeenWithOurs;      // on screen at the same time as ours: someone else (MinimapDetector)
             // camera dwell samples (CameraDwell)
             public List<(double t, double dt, bool readable, bool inView)> Samples = new();
@@ -44,7 +46,7 @@ namespace LoLProximityChat.Core.Services
         public void Update(IReadOnlyList<MinimapDetector.Blob> teal, IReadOnlyList<MinimapDetector.Blob> red, double now, int diam)
         {
             _of.Clear();
-            foreach (var t in _tracks) t.Matched = false;
+            foreach (var t in _tracks) (t.WasMatched, t.Matched) = (t.Matched, false);
             Assign(teal, true, now, diam);
             Assign(red, false, now, diam);
             _tracks.RemoveAll(t => now - t.LastSeenMs > TtlMs);
@@ -76,12 +78,13 @@ namespace LoLProximityChat.Core.Services
                 t.Vy = Math.Clamp(t.Vy * 0.5f + vy * 0.5f, -MaxSpeed, MaxSpeed);
                 (t.X, t.Y, t.LastSeenMs, t.Matched) = (b.Cx, b.Cy, now, true);
                 t.Hits++;
+                if (!t.WasMatched) t.RunStartMs = now;
                 _of[b] = t;
             }
             foreach (var b in dets)
             {
                 if (_of.ContainsKey(b)) continue;
-                var t = new Track { Id = _nextId++, Teal = teal, X = b.Cx, Y = b.Cy, LastSeenMs = now, Hits = 1, Matched = true };
+                var t = new Track { Id = _nextId++, Teal = teal, X = b.Cx, Y = b.Cy, LastSeenMs = now, RunStartMs = now, Hits = 1, Matched = true };
                 _tracks.Add(t);
                 _of[b] = t;
             }

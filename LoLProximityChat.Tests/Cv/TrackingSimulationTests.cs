@@ -461,4 +461,24 @@ public class TrackingSimulationTests
             Near(pos, 126, 150, 4);
         }
     }
+
+    // Review of #39: we and a teammate walk through each other; merged, then split, the tracks can swap ids. The
+    // icon split off beside ours was flagged as someone else's the same frame, so when it was ours even the model
+    // naming it could not take the lock back (a weak reading, under the raw score that overrides the flag).
+    [Fact]
+    public void Walking_through_a_moving_teammate_the_model_takes_the_lock_back_after_the_split()
+    {
+        const double y = 150;
+        double us = 80;
+        float[] Weak(IReadOnlyList<MinimapDetector.Blob> icons) => icons.Select(b => Math.Abs(b.Cx - us) < 6 ? 0.15f : 0f).ToArray();
+        PlayFor(2, _ => new MinimapScene().Ally(200, y).Self(80, y, trail: (-1, 0)), Weak);
+        (float x, float y)? pos = null;
+        for (int i = 0; i <= 60; i++) // both 2 px a frame, towards each other then apart, no movement path
+        {
+            us = 80 + 2 * i;
+            pos = Play(new MinimapScene().Ally(200 - 2 * i, y).Self(us, y), Weak);
+        }
+        Assert.True(_d.Seen);
+        Near(pos, us, y, 4);
+    }
 }
