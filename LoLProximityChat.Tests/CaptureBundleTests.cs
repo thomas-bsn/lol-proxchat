@@ -100,3 +100,37 @@ public class CaptureSampleTests
         Assert.Equal("""{"file":"minimap/03-07.4_periodic.png","utc":"2026-12-18T21:00:00Z","gameTime":187.4,"regionX":1700,"regionY":860,"regionSize":210,"state":"Locked","pixel":[12.5,30],"gamePos":[893,12857],"scores":{"12,30":0.8},"debug":"d","champion":"Ahri","rawChampion":"game_character_displayname_Ahri","skin":3,"team":"ORDER","dead":false}""", line);
     }
 }
+
+public class CaptureFolderCapTests
+{
+    [Fact]
+    public void Oldest_zips_go_once_the_folder_is_over_the_cap_and_the_newest_always_stays()
+    {
+        var root = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            void Zip(string name, int bytes, int daysAgo)
+            {
+                var path = Path.Combine(root, name);
+                File.WriteAllBytes(path, new byte[bytes]);
+                File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-daysAgo));
+            }
+            Zip("TEST_old.zip", 400, 3);
+            Zip("B_mid.zip", 400, 2);
+            Zip("A_new.zip", 400, 1);           // newest, whatever its name
+            Zip("huge_today.zip", 2000, 0);     // newest of all, over the cap alone: still kept
+            Directory.CreateDirectory(Path.Combine(root, "TEST_recording"));   // a game being recorded: not a zip, untouched
+
+            CaptureBundle.CapFolder(root, maxBytes: 1000);
+
+            Assert.Equal(["huge_today.zip"], Directory.GetFiles(root).Select(Path.GetFileName).ToArray());
+            Assert.True(Directory.Exists(Path.Combine(root, "TEST_recording")));
+
+            Zip("next.zip", 10, -1);
+            Zip("older.zip", 10, 5);
+            CaptureBundle.CapFolder(root, maxBytes: 5000);
+            Assert.Equal(3, Directory.GetFiles(root).Length);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+}

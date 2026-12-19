@@ -39,6 +39,7 @@ namespace LoLProximityChat.Core.Models
         // Before #47: push-to-talk as a key name ("V"). Load turns it into PushToTalk, Save drops it.
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? PushToTalkKey { get; set; }
         public string Language        { get; set; } = AppLanguage.Default; // UI language: "en" or "fr"
+        public bool   RecordCaptures  { get; set; } = DevBuild; // Settings > Record the minimap: CaptureRecorder (#39)
 
         private static readonly string ConfigPath =
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
