@@ -9,8 +9,8 @@ namespace LoLProximityChat.Core.Services
     // reduced to: own-team icon = a teal ring (fill band, or a round ring round teal art), the annulus check from
     // docs/plans/2026-06-03-cv-ring-annulus-detection.md, the camera rectangle's dwell to tell our icon from a
     // teammate's, prediction + jump radius + continuity while locked, merged icons followed as a pair, and the
-    // classifier only as support (normalized, smoothed, re-acquisition). Left out: enemy-icon occlusion, the
-    // wrong-lock evidence, skin matching, RESET, visible enemies.
+    // classifier only as support (normalized, smoothed, re-acquisition), the wrong-lock evidence, an enemy icon
+    // drawn over ours (occlusionStep). Left out: RESET, visible enemies, the covered icon's centre correction.
     public sealed class MinimapDetector
     {
         public sealed record Blob(bool Teal, int Pixels, float Cx, float Cy, int MinX, int MaxX, int MinY, int MaxY, float FillRatio)
@@ -99,6 +99,18 @@ namespace LoLProximityChat.Core.Services
         private int _wrongRuns;
         private double _wrongFirstMs, _wrongLastMs;
 
+        // an enemy icon drawn over ours (tracking.ts occlusionStep / noteIconCoverage, tracking-helpers.ts
+        // findOccluder / isPossibleOccluder, f78993a): ours shrank under it then vanished, so we hold there
+        private const float CoveredPixelFraction = 0.7f;
+        private const double OccluderGraceMs = 500, MaxOccludedMs = 10_000;
+        private List<Blob> _occluderBlobs = new();
+        private bool _occluded, _lastSeenPartlyCovered;
+        private double _occludedSinceMs, _occluderLastSeenMs;
+        private (float x, float y) _occlusionAnchor;
+
+        // the other own-team icons beside ours on the last frame we saw it, followed frame to frame (Neighbours)
+        private List<(float x, float y)> _neighbours = new();
+
         private sealed class Bystander { public float X, Y; public int Vouched; public double LastRunMs; }
         private List<Bystander> _bystanders = new();
         private List<Blob> _bystanderBlobs = new();
@@ -132,6 +144,7 @@ namespace LoLProximityChat.Core.Services
             var all = FindBlobs(mask, w, h);
             var icons = ExcludeBystanders(FindIcons(mask, w, h, _diam, all).Where(b => b.Teal).ToList());
             _stackBlobs = all.Where(IsPossibleStack).ToList();
+            _occluderBlobs = all.Where(IsPossibleOccluder).ToList();
 
             var (white, viewport) = BuildWhiteMasks(rgba, w, h);
             CameraBox = DescribeViewport(viewport, w, h);
@@ -175,6 +188,7 @@ namespace LoLProximityChat.Core.Services
             _clsSmoothed = new(); _clsRaw = new();
             _stacked = false; _stackOffset = _stackPartner = _lastClean = null;
             _bystanders = new(); _bystanderBlobs = new();
+            ResetOcclusion(); _neighbours = new();
             _dwell.Reset();
         }
 
@@ -185,6 +199,7 @@ namespace LoLProximityChat.Core.Services
             Position = State == TrackingState.Locked ? _lastSeenGame : null;
             _holdStartMs = 0;
             _stacked = false;
+            ResetOcclusion();
         }
 
         private void OnRespawn(double now)
@@ -200,6 +215,7 @@ namespace LoLProximityChat.Core.Services
             _wrongRuns = 0; _wrongLockTarget = null;
             _stacked = false;
             _bystanders = new(); _bystanderBlobs = new();
+            ResetOcclusion(); _neighbours = new();
             _dwell.Reset();
         }
 
@@ -299,6 +315,7 @@ namespace LoLProximityChat.Core.Services
             _holdStartMs = 0;
             _lostAt = null;
             _stacked = false;
+            ResetOcclusion(); _neighbours = new();
             _bystanders.Clear();
             _lastLockChangeMs = now;
             _wrongRuns = 0; _wrongLockTarget = null;
@@ -322,6 +339,7 @@ namespace LoLProximityChat.Core.Services
                 State = TrackingState.Scanning;
                 _holdStartMs = 0;
                 _stacked = false;
+                ResetOcclusion();
                 _scanStartMs = now;
                 Console.WriteLine("[Tracker] Lost for 5 s, scanning again");
                 return;
@@ -345,7 +363,7 @@ namespace LoLProximityChat.Core.Services
 
             if (icons.Count == 0)
             {
-                if (!StackStep(last, now)) Extrapolate(now);
+                if (!StackStep(last, now) && !OcclusionStep(last, now)) Extrapolate(now);
                 return;
             }
 
@@ -359,8 +377,10 @@ namespace LoLProximityChat.Core.Services
             // Phase 1: best icon within jump range; inside the near field continuity alone is enough
             Blob? phase1 = null; float best = float.NegativeInfinity;
             float maxSq = maxJump * maxJump, nearSq = NearField * NearField;
+            var mates = Neighbours(icons, last);
             foreach (var b in icons)
             {
+                if (mates.Contains(b)) continue;
                 float dl = Dist(b.Cx, b.Cy, last.x, last.y), dp = Dist(b.Cx, b.Cy, pred.x, pred.y);
                 if (dl * dl > maxSq) continue;
                 float pos = 1 - dp * dp / maxSq, cls = ClsScore(b, _clsSmoothed);
@@ -374,7 +394,8 @@ namespace LoLProximityChat.Core.Services
                 if (score > best) { best = score; phase1 = b; }
             }
 
-            if (phase1 == null && StackStep(last, now)) return;
+            // covered by an enemy icon: we have not gone anywhere, so no looking for ourselves across the map
+            if (phase1 == null && (StackStep(last, now) || OcclusionStep(last, now))) return;
 
             // Phase 2: the classifier re-acquires us anywhere, the surer the further that is
             if (phase1 == null && _hasClassifier)
@@ -401,6 +422,28 @@ namespace LoLProximityChat.Core.Services
             }
 
             Follow(phase1, last, now);
+            _neighbours = icons.Where(b => b != phase1).Select(b => (b.Cx, b.Cy)).ToList();
+        }
+
+        // Deviation from tracking.ts, where an icon inside the near field is followed on continuity alone: an icon
+        // that carries on one of those beside ours on the last frame we saw it is that teammate, not ours (18/12
+        // capture, 25:58 - 26:14: ours vanished in a fight and the teammate beside it was taken). Each is followed
+        // a step at a time, half an icon, nearer to where it was than to where we were. Not one grown past an icon:
+        // ours may have merged into it.
+        private HashSet<Blob> Neighbours(List<Blob> icons, (float x, float y) last)
+        {
+            var mates = new HashSet<Blob>();
+            var kept = new List<(float x, float y)>();
+            float step = _diam * 0.5f, single = _diam * 1.2f;
+            foreach (var n in _neighbours)
+            {
+                if (NearestBlob(icons.Except(mates), n.x, n.y, step) is not { } b
+                    || Dist(b.Cx, b.Cy, n.x, n.y) >= Dist(b.Cx, b.Cy, last.x, last.y)) continue;
+                kept.Add((b.Cx, b.Cy));
+                if (b.Width <= single && b.Height <= single) mates.Add(b);
+            }
+            _neighbours = kept;
+            return mates;
         }
 
         // tracking-helpers.ts reacquireThresholdAt + FAR_REACQUIRE_MIN_RAW: further than we could have travelled
@@ -422,6 +465,7 @@ namespace LoLProximityChat.Core.Services
             _velX = _velY = 0;
             _lockedTicks++;
             _stacked = false;
+            ResetOcclusion(); _neighbours = new();
             Report(b.Cx, b.Cy, seen: true);
             Console.WriteLine($"[Tracker] Re-acquired via {why} at pixel=({b.Cx:F0},{b.Cy:F0})");
         }
@@ -429,12 +473,17 @@ namespace LoLProximityChat.Core.Services
         // Phase-1 success (finalizeLockedFrame): velocity EMA kept frame-rate independent
         private void Follow(Blob b, (float x, float y) last, double now)
         {
-            if (b.Width <= _diam * 1.2f && b.Height <= _diam * 1.2f)
+            bool overlapped = FindOccluder(_occluderBlobs, (b.Cx, b.Cy)) != null;
+            if (!overlapped && b.Width <= _diam * 1.2f && b.Height <= _diam * 1.2f)
             {
                 _lastClean = (b.Cx, b.Cy);
                 _lastCleanMs = now;
                 _fullIconPixels = b.Pixels;
             }
+            // tracking.ts noteIconCoverage: a covered icon shrinks for a frame or two before it vanishes, a recall
+            // takes a whole one away at once
+            ResetOcclusion();
+            _lastSeenPartlyCovered = overlapped && _fullIconPixels > 0 && b.Pixels < _fullIconPixels * CoveredPixelFraction;
             float old = (float)Math.Pow(0.5, TunedFps * _dtSec);
             _velX = _velX * old + (b.Cx - last.x) * (1 - old);
             _velY = _velY * old + (b.Cy - last.y) * (1 - old);
@@ -463,7 +512,7 @@ namespace LoLProximityChat.Core.Services
         // The camera keeps showing another icon and hardly ever ours: we are on a teammate (tracking.ts cameraSwitch)
         private bool CameraSwitch(List<Blob> icons, (float x, float y) last, double now)
         {
-            if (now - _lastLockChangeMs < CameraDwell.SwitchCooldownMs || _holdStartMs > 0 || _stacked) return false;
+            if (now - _lastLockChangeMs < CameraDwell.SwitchCooldownMs || _holdStartMs > 0 || _stacked || _occluded) return false;
             if (InBase(ToGame(last.x, last.y))) return false;
             // the model recognising the icon we follow outranks where the camera has been
             if (NearestBlob(icons, last.x, last.y, NearField) is { } ours && ClsScore(ours, _clsRaw) >= FarReacquireMinRaw) return false;
@@ -485,6 +534,79 @@ namespace LoLProximityChat.Core.Services
                 if (d <= bestD) { best = b; bestD = d; }
             }
             return best;
+        }
+
+        // ── An enemy icon drawn over ours (tracking.ts occlusionStep / holdOccluded, f78993a) ──
+        // Starts only on the first frame ours is missing, after it was seen partly covered, once between sightings;
+        // lasts while an enemy icon stays on the anchor (500 ms grace), 10 s at most. Not a hold: we keep being sent.
+        private bool OcclusionStep((float x, float y) last, double now)
+        {
+            if (!_occluded)
+            {
+                if (_holdStartMs != 0 || _lockedTicks != 0 || _occludedSinceMs > 0 || !_lastSeenPartlyCovered) return false;
+                if (FindOccluder(_occluderBlobs, last) is not { } o) return false;
+                _occluded = true;
+                _occludedSinceMs = _occluderLastSeenMs = now;
+                _occlusionAnchor = o;
+                Console.WriteLine("[Tracker] Own icon covered by an enemy icon, holding there until it reappears");
+            }
+            else if (now - _occludedSinceMs > MaxOccludedMs) return StopOccluded("the 10 s cap");
+            else if (FindOccluder(_occluderBlobs, _occlusionAnchor) != null) _occluderLastSeenMs = now;
+            else if (now - _occluderLastSeenMs > OccluderGraceMs) return StopOccluded("no enemy icon left on the spot");
+
+            _lockedTicks++;
+            _holdStartMs = 0;
+            _velX = _velY = 0;
+            Report(_occlusionAnchor.x, _occlusionAnchor.y, seen: true);
+            return true;
+        }
+
+        private bool StopOccluded(string why)
+        {
+            _occluded = false;
+            Console.WriteLine($"[Tracker] Own icon no longer taken as covered ({why}), holding as lost");
+            return false;
+        }
+
+        private void ResetOcclusion()
+        {
+            _occluded = _lastSeenPartlyCovered = false;
+            _occludedSinceMs = 0;
+        }
+
+        // The enemy icon over `at`, or none: one icon within an icon's width, or a merged pair (a 2v1) whose extent
+        // reaches within half an icon and whose centre is within 1.5 icons; its point nearest `at`
+        private (float x, float y)? FindOccluder(List<Blob> reds, (float x, float y) at)
+        {
+            float radius = NearField, single = _diam * 1.6f, bestD = float.PositiveInfinity;
+            (float x, float y)? best = null;
+            foreach (var b in reds)
+            {
+                (float x, float y) p;
+                float d;
+                if (b.Width <= single && b.Height <= single)
+                {
+                    p = (b.Cx, b.Cy);
+                    d = Dist(p.x, p.y, at.x, at.y);
+                    if (d > radius) continue;
+                }
+                else
+                {
+                    p = (Math.Clamp(at.x, b.MinX, b.MaxX), Math.Clamp(at.y, b.MinY, b.MaxY));
+                    d = Dist(p.x, p.y, at.x, at.y);
+                    if (d > radius / 2 || Dist(b.Cx, b.Cy, at.x, at.y) > _diam * 1.5f) continue;
+                }
+                if (d < bestD) { best = p; bestD = d; }
+            }
+            return best;
+        }
+
+        // Red ring-like blobs up to ~2.6 icons across (two enemy icons that touch); structures fail the fill test
+        private bool IsPossibleOccluder(Blob b)
+        {
+            if (b.Teal || b.Pixels < 15 || b.FillRatio > 0.40f || b.FillRatio < 0.08f) return false;
+            float lo = _diam * 0.6f, hi = _diam * 2.6f;
+            return b.Width >= lo && b.Height >= lo && b.Width <= hi && b.Height <= hi;
         }
 
         // ── Our icon merged with a teammate's (tracking-helpers.ts isPossibleStack / findStack / positionInStack,

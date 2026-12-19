@@ -329,4 +329,34 @@ public class TrackingSimulationTests
         Assert.True(_d.Seen);
         Near(pos, 150, 150);
     }
+
+    // ── an enemy icon drawn over ours (#39, 18/12 capture: 24:09, 25:58, 28:04 teamfights) ──
+    // LoLProxChat tracking.ts occlusionStep (f78993a): ours shrank under an enemy's, then vanished: we are under it
+    [Fact]
+    public void Covered_by_an_enemy_icon_we_hold_under_it_and_keep_being_sent()
+    {
+        PlayFor(2, _ => new MinimapScene().Ally(150, 176).Self(150, 150, trail: (-1, 0)));
+        for (int i = 0; i <= 6; i++) Play(new MinimapScene().Ally(150, 176).Self(150, 150).EnemyOnTop(180 - 5 * i, 150));
+        for (int i = 0; i < 14; i++) // 3 s under it
+        {
+            var pos = Play(new MinimapScene().Ally(150, 176).Self(150, 150).EnemyOnTop(150, 150));
+            Assert.True(_d.Seen, $"frame {i}: given up");
+            Near(pos, 150, 150, 6);
+        }
+        Near(Play(new MinimapScene().Ally(150, 176).Self(150, 150).EnemyOnTop(180, 150)), 150, 150);
+    }
+
+    // 18/12 capture, 25:58 - 26:14: ours gone in a fight, the teammate that had been standing beside it was taken
+    // on continuity alone (inside the near field). An icon that carries on one that was beside ours is that teammate.
+    [Fact]
+    public void When_ours_vanishes_the_teammate_beside_it_is_not_taken_for_it()
+    {
+        for (int i = 0; i < 10; i++) Play(new MinimapScene().Self(100 + 4 * i, 150, trail: (-1, 0)).Ally(126 + 4 * i, 150));
+        for (int i = 0; i < 8; i++) // ours gone (recall), the teammate walks on
+        {
+            var pos = Play(new MinimapScene().Ally(162 + 4 * i, 150));
+            Assert.False(_d.Seen, $"frame {i}: followed the teammate");
+            if (pos is { } p) Assert.True(MinimapScene.ToPixel(p).x < 160, $"frame {i}: moved onto the teammate");
+        }
+    }
 }

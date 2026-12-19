@@ -47,6 +47,9 @@ public sealed class MinimapScene
     public MinimapScene Ally(double x, double y) => Ring(x, y, Teal);
     public MinimapScene Enemy(double x, double y) => Ring(x, y, Red);
 
+    // An icon drawn over whatever is under it: its portrait hides that part of the other ring
+    public MinimapScene EnemyOnTop(double x, double y) => Disc(x, y, IconDiam / 2, Background).Enemy(x, y);
+
     // Teal art touching the ring (Gwen's hair): everything but the face and the lower edge
     public MinimapScene TealArt(double cx, double cy, int diam = IconDiam)
     {
